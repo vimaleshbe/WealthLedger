@@ -1,158 +1,218 @@
 # WealthLedger Mobile
 
-**Status: planning.** No mobile app code yet.
+**Status: architecture chosen, implementation not started.**
 
-The goal is a private Android app for a self-hosted WealthLedger server. It should
-connect to your own URL, sign in with your own account, and show the same
-portfolio data as the web app — without a cloud account or a second copy of your
-data.
+- **Stack:** React Native + Expo (Android first)
+- **Distribution:** signed APK via GitHub Releases
+- **Offline:** read-only cache from day one
+- **Auth:** self-hosted server, no cloud account
+- **Data:** never ships portfolio data; the app connects to the user's server
 
-## Recommended path
+## Why React Native + Expo
 
-### Phase 1 — Android shell (fastest)
+- One codebase for Android and iOS.
+- Native navigation, gestures, secure storage, and offline cache.
+- Expo Router gives file-based routing similar to the web app.
+- EAS Build or local Gradle can produce a signed APK.
+- The existing FastAPI API stays the source of truth.
 
-Use **Capacitor** with a tiny native shell:
+A Capacitor WebView shell would be faster, but it would not deliver the native
+feel, offline cache, or biometric options we want.
 
-1. The app starts on a **server setup** screen.
-2. The user enters their WealthLedger URL, e.g. `https://wealth.example.com`.
-3. The shell opens that URL in an Android WebView.
-4. The existing responsive React app runs exactly as it does in a browser.
-5. Cookies, CSRF, login, charts, and navigation work because the WebView is
-   same-origin with the server.
+## Architecture
 
-This ships a real installable APK in days, not weeks, and reuses 100% of the
-current UI.
+```text
+Expo Router
+  ├── setup (server URL)
+  ├── login
+  ├── tabs
+  │   ├── dashboard
+  │   ├── assets
+  │   ├── cash
+  │   ├── fd
+  │   ├── retirement
+  │   ├── transactions
+  │   └── settings
+  └── asset/[id]
+```
 
-**Trade-offs:** it is a WebView app. It is not offline-first, and native
-features such as biometrics or background sync need extra plugins.
+### Libraries
 
-### Phase 2 — Native client (if needed)
+| Concern | Choice |
+| --- | --- |
+| Navigation | `expo-router` |
+| Data fetching | `@tanstack/react-query` |
+| Offline cache | `@tanstack/query-async-storage-persister` + `@react-native-async-storage/async-storage` |
+| Session storage | `expo-secure-store` |
+| Cookie handling | `@react-native-cookies/cookies` (native dev build) |
+| Connectivity | `@react-native-community/netinfo` |
+| Charts | `react-native-gifted-charts` |
+| Icons | `@expo/vector-icons` |
+| UI | `nativewind` or `react-native-paper` (decision below) |
+| Build | `expo prebuild` + Gradle, or EAS Build |
 
-Build a **React Native + Expo** client when we want:
+### Server URL
 
-- native navigation and gestures;
-- offline read cache;
-- biometric unlock;
-- native charts;
-- a shared Android/iOS codebase;
-- better control over session storage.
+The app is self-hosted, so the server URL cannot be hardcoded.
 
-This is a new UI, not a wrapper around the existing React DOM components.
-Budget 2–4 weeks for a useful v1.
-
-## Options
-
-| Option | Reuse | Pros | Cons | Effort |
-| --- | --- | --- | --- | --- |
-| **Capacitor shell** | Full web UI | Fastest, same auth/session, same charts, one codebase | WebView feel; limited offline; native extras need plugins | 3–5 days |
-| **React Native + Expo** | API only | Native UX, offline cache, biometrics, Android + iOS | New UI; cookie/CSRF handling; more maintenance | 2–4 weeks |
-| **Native Kotlin + Compose** | API only | Best Android integration and performance | Android only; slowest; duplicate UI work | 3–5 weeks |
-| **PWA only** | Full web UI | No app store; instant updates | Not a real APK; no native capabilities | 1 day |
-
-**Recommendation:** ship the Capacitor shell first, then decide whether a native
-client is worth the extra maintenance.
-
-## What the app must do
-
-### Setup
-
-- Ask for the server URL.
-- Validate it (`/health`, `/api/v1/auth/status`).
-- Require HTTPS by default; allow LAN HTTP only with an explicit warning.
-- Remember the server URL locally.
+1. On first launch, ask for the server URL.
+2. Validate `GET /health` and `GET /api/v1/auth/status`.
+3. Save the URL in `expo-secure-store`.
+4. Require HTTPS by default. Allow HTTP on a LAN only with an explicit warning
+   and an Android network-security exception.
+5. Allow changing the server URL later from Settings.
 
 ### Authentication
 
-- `POST /api/v1/auth/login` with username/password.
-- Store the session cookie and `csrf_token` securely.
-- Send `X-CSRF-Token` on every `POST`, `PUT`, `PATCH`, `DELETE`.
-- Handle session expiry by returning to the login screen.
-- Support first-run setup (`setup_required`) if the server has no account yet.
+The API uses a session cookie plus a CSRF token.
 
-### Screens
+1. `POST /api/v1/auth/login` with username/password.
+2. Store the `csrf_token` in `expo-secure-store`.
+3. Persist the session cookie with the native cookie store.
+4. Send the cookie on every API request.
+5. Send `X-CSRF-Token` on `POST`, `PUT`, `PATCH`, and `DELETE`.
+6. On 401, clear the session and go to Login.
+7. On logout, call `/auth/logout`, clear the cookie, SecureStore, and cache.
 
-- Dashboard: net worth, portfolio, cash, retirement, returns, charts.
-- Assets: search, filters, asset cards.
-- Asset detail: valuation, history, buy/sell.
-- Cash: add/withdraw, activity.
-- FD: list, detail, add interest/withdraw.
-- Retirement: PF/PPF/NPS per owner.
-- Transactions: searchable list.
-- Settings: owners, server URL, sign out.
-- Sync: refresh prices/NAVs/gold rates.
+If the native cookie jar proves unreliable, add a mobile bearer-token endpoint:
 
-### v1 non-goals
+```text
+POST /api/v1/auth/mobile/login  -> { token, csrf_token, expires_at }
+POST /api/v1/auth/mobile/logout
+```
 
-- Offline writes.
-- Push notifications.
-- Multiple server profiles.
-- Biometrics (Phase 2).
-- iOS (same code path only if we choose React Native).
+A bearer token avoids cookies entirely and is easier to store in SecureStore.
+It is a backend change and needs its own table, hashing, expiry, and tests.
 
-## API and auth notes
+### Read-only offline cache
 
-- API prefix: `/api/v1`.
-- Public endpoints: `/auth/status`, `/auth/setup`, `/auth/login`.
-- `POST /auth/login` returns `csrf_token` and sets an HttpOnly session cookie.
-- Mutations require the CSRF header.
-- `/docs`, `/redoc`, and `/openapi.json` are disabled in production.
-- A WebView loading the server URL keeps cookies and CSRF working without CORS
-  changes.
-- A bundled SPA calling a remote API would need CORS, cookie, and SameSite work.
-  Avoid that for v1.
-- Android 9+ blocks cleartext HTTP by default. Use HTTPS with a valid
-  certificate, or add an explicit network-security exception for a LAN server.
-- Never store passwords. Store only the session cookie/CSRF token in
-  `EncryptedSharedPreferences` (native) or the WebView cookie jar (shell).
+- Persist TanStack Query results to AsyncStorage, keyed by server URL and user.
+- On launch, render the last cached dashboard/assets immediately.
+- Show a clear “Offline — showing last saved data” banner.
+- Refetch when the app returns to the foreground or the network returns.
+- Disable mutations while offline; never queue writes in v1.
+- Clear the cache on logout or server change.
+- Add a “Clear cached data” action in Settings.
 
-## Android build and release
+**Security note:** portfolio data is sensitive. The v1 cache is app-private but
+not encrypted. If we want stronger protection, use encrypted MMKV with the key
+in SecureStore. This is a decision below.
 
-- Application ID: `app.wealthledger.mobile` (decide before first release).
-- Min SDK: Android 8.0 (API 26) or 9.0 (API 28); target the current Play Store
-  requirement.
-- Signing keystore: generated locally and **never committed**.
-- Distribution:
-  - **GitHub Releases** for sideloading (best fit for a self-hosted app).
-  - Google Play optional; requires a privacy policy, data-safety form, and a
-    reviewable store listing.
-- The app should link to the self-hosted server; it does not ship portfolio data.
-- Keep the app version aligned with the web release, e.g. `1.0.0`.
+### Mutations
 
-## Proposed folder layout
+The first version can be read-only. Then add:
+
+- buy/sell entries;
+- cash deposit/withdraw;
+- FD interest/withdraw;
+- PPF/NPS entries;
+- owner add/rename/delete.
+
+All mutations require a connection. On success, invalidate the relevant queries
+and update the cache.
+
+## Screens
+
+### Setup
+
+- Server URL input
+- “Test connection” button
+- HTTPS/LAN warnings
+- Save and continue
+
+### Login
+
+- Username/password
+- First-run setup screen when `setup_required` is true
+- Session-expired message
+
+### Dashboard
+
+- Net worth, total portfolio, cash, retirement
+- Portfolio/equity/gold XIRR and CAGR
+- Allocation chart
+- Net-worth trend
+- XIRR trend
+- Pull to refresh
+- Offline banner
+
+### Assets
+
+- Search and filters
+- Asset cards with invested/current value
+- Asset detail with history
+- Buy/sell actions in a later milestone
+
+### Cash, FD, Retirement, Transactions, Settings
+
+Mirror the web app's information architecture. Settings includes server URL,
+owners, cache controls, and sign out.
+
+## Directory layout
 
 ```text
 mobile/
-  README.md            this plan
-  app/                 Capacitor/React Native source (when chosen)
-  android/             generated Android project (when chosen)
-  resources/           icon, splash, store assets
-  scripts/             build/sign helpers
+  app/
+    _layout.tsx
+    index.tsx
+    setup.tsx
+    login.tsx
+    (tabs)/
+      _layout.tsx
+      index.tsx
+      assets.tsx
+      cash.tsx
+      fd.tsx
+      retirement.tsx
+      transactions.tsx
+      settings.tsx
+    asset/[id].tsx
+  src/
+    api/
+      client.ts
+      auth.ts
+      dashboard.ts
+      assets.ts
+      cash.ts
+      fd.ts
+      retirement.ts
+      transactions.ts
+      owners.ts
+    auth/session.ts
+    cache/queryClient.ts
+    components/
+    theme/
+    types/
+  assets/             icon, splash, adaptive icon
+  app.json
+  package.json
+  tsconfig.json
 ```
 
 ## Milestones
 
-1. Pick the stack and scaffold.
-2. Server URL + login + session persistence.
-3. Dashboard + assets read-only.
-4. Cash/FD/retirement/entries write flows.
-5. Android navigation, error/empty/offline states, icons/splash.
-6. Signed APK and GitHub release.
-7. Optional native React Native client.
+1. **Scaffold:** Expo Router, theme, tabs, API base, lint/typecheck.
+2. **Connection:** server URL setup, health check, login, secure session.
+3. **Read:** dashboard + assets with cache and offline banner.
+4. **Read:** asset detail, cash, FD, retirement, transactions, settings.
+5. **Write:** buy/sell, cash, FD, retirement, owners.
+6. **Polish:** icons, splash, empty/error states, Android back behavior.
+7. **Release:** signed APK, GitHub Release, install instructions.
 
-## Decisions needed
+## Distribution
 
-1. **Stack:** Capacitor shell (recommended for v1) vs React Native/Expo vs
-   native Kotlin.
-2. **Distribution:** GitHub Releases APK vs Google Play.
-3. **Offline:** online-only v1, or offline read cache from day one.
+- Application ID: `app.wealthledger.mobile` (confirm before first release).
+- Min SDK: Android 8.0 (API 26). Target the current Play requirement.
+- Build a signed APK/AAB locally or with EAS Build.
+- Upload the APK to a GitHub Release.
+- Never commit the keystore or `local.properties`.
+- Do not ship a database, credentials, or real portfolio data with the app.
+
+## Decisions still open
+
+1. **Auth:** native cookie jar + CSRF, or add a mobile bearer-token endpoint.
+2. **Cache security:** app-private AsyncStorage, or encrypted MMKV.
+3. **UI kit:** NativeWind (match the web theme) or React Native Paper
+   (Material components, faster to build).
 4. **Minimum Android version.**
 5. **Application ID and app name.**
-
-## Notes
-
-- The web app already has responsive mobile navigation, so the shell can be
-  usable immediately.
-- The backend stays unchanged for the shell; native clients may later benefit
-  from a token-based auth endpoint or an OpenAPI-generated TypeScript client.
-- Do not put the live database, credentials, or real portfolio screenshots in
-  the mobile repository.
