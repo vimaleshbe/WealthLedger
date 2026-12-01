@@ -15,10 +15,10 @@ property, cash, PF, PPF, and NPS — all in one view.
 
 ## Watch the demo
 
-**▶ [Watch the 2:28 narrated walkthrough](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4)**
+**▶ [Watch the 2:28 narrated walkthrough](https://cdn.jsdelivr.net/gh/vimaleshbe/WealthLedger@main/docs/demo/wealthledger-demo.mp4)**
 
-A voiceover tour of the demo portfolio. GitHub opens the video in your browser's
-player (or downloads it).
+The link opens a playable video in your browser. If your browser downloads it
+instead, [use the direct MP4](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4).
 
 ## A calmer way to see your money
 
