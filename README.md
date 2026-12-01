@@ -19,11 +19,11 @@ property, cash, PF, PPF, and NPS — all in one view.
 
 ## Watch the demo
 
-[![Watch the WealthLedger walkthrough](docs/images/video-poster.jpeg)](docs/demo/wealthledger-demo.mp4)
+[![Silent preview of WealthLedger](docs/images/demo-preview.gif)](docs/demo/wealthledger-demo.mp4)
 
-A **2:28 voiceover walkthrough** of the demo portfolio — dashboard, assets,
-cash, FDs, retirement, gold, and owners. Prefer stills? The screenshots below
-cover the same tour.
+**Silent preview.** Click the preview to watch the full **2:28 narrated
+walkthrough** with sound. Prefer stills? The screenshots below cover the same
+tour.
 
 ## A calmer way to see your money
 
