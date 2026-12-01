@@ -19,12 +19,14 @@ property, cash, PF, PPF, and NPS — all in one view.
 
 ## Watch the demo
 
-[![Silent preview of WealthLedger](docs/images/demo-preview.gif)](https://github.com/vimaleshbe/WealthLedger/raw/main/docs/demo/wealthledger-demo.mp4)
+[![Silent preview of WealthLedger](docs/images/demo-preview.gif)](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4)
 
-The GIF is a **silent preview**. Click it to open the full **2:28 narrated
-walkthrough** with sound. GitHub cannot autoplay repository MP4s inside a
-README, so the full video opens in your browser's video player.
-Prefer stills? The screenshots below cover the same tour.
+The GIF is a **silent preview**. Click it for the full **2:28 narrated
+walkthrough** with sound, or
+[open the MP4 directly](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4).
+GitHub does not autoplay repository MP4s inside a README, so the full video
+opens in your browser's video player (or downloads). Prefer stills? The
+screenshots below cover the same tour.
 
 ## A calmer way to see your money
 
