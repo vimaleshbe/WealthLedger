@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -28,9 +28,9 @@ import {
   useUpdateEntry,
 } from "../api/assets";
 import { useCashSummary } from "../api/cash";
-import { useRetirementAccounts } from "../api/retirement";
+import { useRetirementSummary } from "../api/retirement";
 import { useToast } from "../components/ui/toast";
-import { ENTRY_TYPE_LABELS } from "../lib/assetTypes";
+import { ENTRY_TYPE_LABELS, isRetirementAssetType } from "../lib/assetTypes";
 import { asPFComponents, pfComponentsTotal } from "../lib/retirement";
 import {
   cn,
@@ -62,32 +62,27 @@ function entryLabel(entry: AssetEntry, assetType: AssetType): string {
   return ENTRY_TYPE_LABELS[entry.entry_type];
 }
 
-export default function RetirementAccountPage({
-  assetType,
-}: {
-  assetType: AssetType;
-}) {
+export default function RetirementAccountPage() {
+  const { id } = useParams<{ id: string }>();
+  const assetId = id ? parseInt(id, 10) : undefined;
   const { success, error: showError } = useToast();
-  const isPPF = assetType === "ppf";
-  const isNPS = assetType === "nps";
-  const {
-    data: retirement,
-    isLoading: retirementLoading,
-    error: retirementError,
-    refetch: refetchRetirement,
-  } = useRetirementAccounts();
-  const account = retirement?.accounts.find(
-    (item) => item.asset_type === assetType,
-  );
-  const assetId = account?.asset_id;
   const {
     data: asset,
     isLoading: assetLoading,
     error: assetError,
     refetch: refetchAsset,
   } = useAsset(assetId);
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    error: summaryError,
+    refetch: refetchSummary,
+  } = useRetirementSummary(assetId);
+  const assetType = asset?.asset_type;
+  const isPPF = assetType === "ppf";
+  const isNPS = assetType === "nps";
   const { data: entries, isLoading: entriesLoading } = useEntries(assetId);
-  const { data: cash } = useCashSummary(assetType === "ppf");
+  const { data: cash } = useCashSummary(isPPF);
   const createEntry = useCreateEntry(assetId ?? 0);
   const updateEntry = useUpdateEntry(assetId ?? 0);
   const deleteEntry = useDeleteEntry(assetId ?? 0);
@@ -181,7 +176,7 @@ export default function RetirementAccountPage({
     });
   };
 
-  if (retirementLoading || assetLoading) {
+  if (assetLoading || summaryLoading) {
     return (
       <div className="mx-auto max-w-5xl space-y-6">
         <Skeleton className="h-8 w-36" />
@@ -191,18 +186,21 @@ export default function RetirementAccountPage({
     );
   }
 
-  if (retirementError || assetError || !account || !asset) {
+  if (assetError || summaryError || !asset || !summary) {
     return (
       <ErrorState
         onRetry={() => {
-          void refetchRetirement();
+          void refetchSummary();
           void refetchAsset();
         }}
       />
     );
   }
 
-  const summary = account;
+  if (!isRetirementAssetType(asset.asset_type)) {
+    return <Navigate to={`/assets/${asset.id}`} replace />;
+  }
+
   const isPF = asset.asset_type === "pf";
   const availableBalance =
     summary.balance +
@@ -266,6 +264,9 @@ export default function RetirementAccountPage({
         }
       >
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="capitalize">
+            {asset.owner}
+          </Badge>
           {isNPS ? (
             <>
               <Button onClick={() => openCreate("contribution")}>

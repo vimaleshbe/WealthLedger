@@ -53,19 +53,24 @@ def _summary(client, asset_id: int) -> dict:
     return response.json()
 
 
-def test_retirement_tab_creates_one_account_per_scheme(clean_database):
+def test_retirement_tab_creates_one_account_per_owner_and_scheme(clean_database):
     client = clean_database
 
     first = _retirement(client)
     assert first["total_balance"] == pytest.approx(0)
-    assert [(item["asset_type"], item["name"]) for item in first["accounts"]] == [
-        ("pf", "PF"),
-        ("ppf", "PPF"),
-        ("nps", "NPS"),
+    assert [
+        (item["owner"], item["asset_type"], item["name"]) for item in first["accounts"]
+    ] == [
+        ("vimalesh", "nps", "NPS"),
+        ("vimalesh", "pf", "PF"),
+        ("vimalesh", "ppf", "PPF"),
+        ("ambika", "nps", "NPS"),
+        ("ambika", "pf", "PF"),
+        ("ambika", "ppf", "PPF"),
     ]
 
     second = _retirement(client)
-    assert len(second["accounts"]) == 3
+    assert len(second["accounts"]) == 6
     assert second["total_balance"] == pytest.approx(0)
 
 
@@ -97,7 +102,11 @@ def test_retirement_balances_are_in_net_worth_but_not_portfolio(clean_database):
     _entry(client, pf["asset_id"], "2025-06-01", 2_000, "sell")
 
     listing = _retirement(client)
-    by_type = {item["asset_type"]: item for item in listing["accounts"]}
+    by_type = {
+        item["asset_type"]: item
+        for item in listing["accounts"]
+        if item["owner"] == "vimalesh"
+    }
     assert by_type["pf"]["balance"] == pytest.approx(14_000)
     assert by_type["pf"]["employee_total"] == pytest.approx(10_000)
     assert by_type["pf"]["employer_total"] == pytest.approx(5_000)
@@ -136,10 +145,13 @@ def test_existing_ppf_account_is_preserved(clean_database):
 
     listing = _retirement(client)
     ppf_accounts = [item for item in listing["accounts"] if item["asset_type"] == "ppf"]
-    assert len(ppf_accounts) == 1
-    assert ppf_accounts[0]["asset_id"] == existing_id
-    assert ppf_accounts[0]["name"] == "My PPF"
-    assert ppf_accounts[0]["balance"] == pytest.approx(10_000)
+    assert len(ppf_accounts) == 2
+    existing_account = next(
+        item for item in ppf_accounts if item["asset_id"] == existing_id
+    )
+    assert existing_account["name"] == "My PPF"
+    assert existing_account["owner"] == "vimalesh"
+    assert existing_account["balance"] == pytest.approx(10_000)
     assert {item["asset_type"] for item in listing["accounts"]} == {
         "pf",
         "ppf",

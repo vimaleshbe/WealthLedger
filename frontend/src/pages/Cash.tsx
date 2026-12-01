@@ -1,20 +1,13 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { useCashSummary } from "../api/cash";
+import AssetView from "./AssetView";
 import ErrorState from "../components/ErrorState";
 import PageLoader from "../components/PageLoader";
+import { useCashSummary } from "../api/cash";
 
 export default function Cash() {
-  const navigate = useNavigate();
   const { data, error, refetch } = useCashSummary();
 
-  useEffect(() => {
-    if (data) {
-      navigate(`/assets/${data.asset_id}`, { replace: true });
-    }
-  }, [data, navigate]);
-
   if (error) return <ErrorState onRetry={refetch} />;
+  if (!data) return <PageLoader />;
 
-  return <PageLoader />;
+  return <AssetView assetId={data.asset_id} />;
 }

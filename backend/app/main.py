@@ -16,15 +16,17 @@ from app.api import (
     entries,
     fd,
     gold,
+    owners,
     retirement,
     search,
     sync,
 )
 from app.core.config import settings
 from app.core.middleware import SecurityMiddleware
-from app.core.security import validate_auth_config
+from app.core.security import validate_auth_settings
 from app.db import engine, init_db
 from app.services.market_data import sync_all_market_data
+from app.services.owners import ensure_owner_seed
 from app.services.xirr_history import ensure_xirr_history, record_xirr_snapshot
 
 scheduler = BackgroundScheduler()
@@ -38,9 +40,11 @@ def _daily_sync() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    validate_auth_config()
+    validate_auth_settings()
     init_db()
     with Session(engine) as session:
+        ensure_owner_seed(session)
+        session.commit()
         if settings.environment != "test":
             ensure_xirr_history(session)
         record_xirr_snapshot(session)
@@ -82,6 +86,7 @@ app.include_router(cash.router, prefix="/api/v1")
 app.include_router(fd.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
 app.include_router(gold.router, prefix="/api/v1")
+app.include_router(owners.router, prefix="/api/v1")
 app.include_router(retirement.router, prefix="/api/v1")
 app.include_router(sync.router, prefix="/api/v1")
 app.include_router(search.router, prefix="/api/v1")

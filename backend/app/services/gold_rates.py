@@ -14,7 +14,14 @@ import httpx
 from sqlmodel import Session, select
 
 from app.core.asset_types import AssetType
-from app.core.gold import GoldPurity, gold_rate_symbol
+from app.core.gold import (
+    GOLD_BASE_PURITIES,
+    GOLD_DERIVED_PURITIES,
+    GoldPurity,
+    gold_karat_ratio,
+    gold_rate_symbol,
+    normalize_gold_purity,
+)
 from app.models import MarketDataCache
 
 JOYALUKKAS_GRAPHQL_URL = "https://www.joyalukkas.in/graphql"
@@ -117,14 +124,37 @@ def fetch_joyalukkas_gold_rates() -> dict[str, Any]:
     }
 
 
-def get_cached_gold_rate(session: Session, purity: object) -> MarketDataCache | None:
-    symbol = gold_rate_symbol(purity)
+def _cached_symbol(session: Session, symbol: str) -> MarketDataCache | None:
     return session.exec(
         select(MarketDataCache).where(
             MarketDataCache.asset_type == AssetType.PHYSICAL_GOLD,
             MarketDataCache.symbol == symbol,
         )
     ).first()
+
+
+def _derive_rate(base: MarketDataCache, purity: GoldPurity) -> MarketDataCache:
+    """Return a non-persisted rate derived from the 24K board rate."""
+    return MarketDataCache(
+        asset_type=AssetType.PHYSICAL_GOLD,
+        symbol=gold_rate_symbol(purity),
+        price=round(base.price * gold_karat_ratio(purity), 2),
+        fetched_at=base.fetched_at,
+        source=f"{base.source} (derived)",
+    )
+
+
+def get_cached_gold_rate(session: Session, purity: object) -> MarketDataCache | None:
+    normalized = normalize_gold_purity(purity)
+    cache = _cached_symbol(session, gold_rate_symbol(normalized))
+    if cache is not None:
+        return cache
+
+    base_purity = GOLD_DERIVED_PURITIES.get(normalized)
+    if base_purity is None:
+        return None
+    base = _cached_symbol(session, gold_rate_symbol(base_purity))
+    return _derive_rate(base, normalized) if base is not None else None
 
 
 def get_cached_gold_rates(
@@ -136,10 +166,11 @@ def get_cached_gold_rates(
 def sync_gold_rates(
     session: Session, *, force: bool = False
 ) -> dict[GoldPurity, MarketDataCache]:
-    """Fetch and cache both supported gold rates.
+    """Fetch and cache the 22K and 24K board rates.
 
-    Existing cached values are reused while fresh. A failed fetch never
-    deletes a previously cached rate.
+    Lower purities are derived from the 24K rate when read. Existing cached
+    values are reused while fresh. A failed fetch never deletes a previously
+    cached rate.
     """
     cached = get_cached_gold_rates(session)
     if not force and all(
@@ -150,12 +181,12 @@ def sync_gold_rates(
 
     snapshot = fetch_joyalukkas_gold_rates()
     now = datetime.now(UTC)
-    result: dict[GoldPurity, MarketDataCache] = {}
+    base_caches: dict[GoldPurity, MarketDataCache] = {}
 
-    for purity in GoldPurity:
+    for purity in GOLD_BASE_PURITIES:
         symbol = gold_rate_symbol(purity)
         price = float(snapshot["rates"][purity.value])
-        cache = cached.get(purity)
+        cache = _cached_symbol(session, symbol)
         if cache:
             cache.price = price
             cache.fetched_at = now
@@ -169,9 +200,12 @@ def sync_gold_rates(
                 source=snapshot["source"],
             )
             session.add(cache)
-        result[purity] = cache
+        base_caches[purity] = cache
 
     session.commit()
-    for cache in result.values():
+    for cache in base_caches.values():
         session.refresh(cache)
-    return result
+
+    # 14K and 18K are derived from 24K on read, so return the complete set.
+    refreshed = get_cached_gold_rates(session)
+    return {purity: cache for purity, cache in refreshed.items() if cache is not None}

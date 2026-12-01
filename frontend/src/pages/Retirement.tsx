@@ -1,5 +1,11 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Landmark, PiggyBank, Wallet } from "lucide-react";
+import {
+  ArrowUpRight,
+  Landmark,
+  PiggyBank,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { Skeleton } from "../components/ui/skeleton";
@@ -16,9 +22,7 @@ import {
 import type { RetirementAccount } from "../types";
 
 function accountPath(account: RetirementAccount): string {
-  if (account.asset_type === "pf") return "/pf";
-  if (account.asset_type === "ppf") return "/ppf";
-  return "/nps";
+  return `/retirement/${account.asset_id}`;
 }
 
 function AccountCard({ account }: { account: RetirementAccount }) {
@@ -233,18 +237,39 @@ export default function Retirement() {
           </p>
         </div>
       ) : (
-        <div
-          className={cn(
-            "grid gap-4",
-            data.accounts.length === 1
-              ? "max-w-md"
-              : "md:grid-cols-2 xl:grid-cols-3",
-          )}
-        >
-          {data.accounts.map((account) => (
-            <AccountCard key={account.asset_id} account={account} />
-          ))}
-        </div>
+        Array.from(
+          data.accounts.reduce((groups, account) => {
+            const group = groups.get(account.owner) ?? [];
+            group.push(account);
+            groups.set(account.owner, group);
+            return groups;
+          }, new Map<string, RetirementAccount[]>()),
+        ).map(([owner, accounts]) => (
+          <section key={owner} className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <UserRound className="h-4 w-4" />
+              </span>
+              <h2 className="text-lg font-semibold capitalize">{owner}</h2>
+              <Badge variant="outline">
+                {accounts.length}{" "}
+                {accounts.length === 1 ? "account" : "accounts"}
+              </Badge>
+            </div>
+            <div
+              className={cn(
+                "grid gap-4",
+                accounts.length === 1
+                  ? "max-w-md"
+                  : "md:grid-cols-2 xl:grid-cols-3",
+              )}
+            >
+              {accounts.map((account) => (
+                <AccountCard key={account.asset_id} account={account} />
+              ))}
+            </div>
+          </section>
+        ))
       )}
     </div>
   );

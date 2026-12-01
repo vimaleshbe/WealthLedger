@@ -6,7 +6,9 @@ import {
   Gem,
   IndianRupee,
   Layers3,
+  Plus,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -14,16 +16,32 @@ import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import AssetTypeSelect from "./AssetTypeSelect";
 import { useGoldRates } from "../api/gold";
+import { useOwners } from "../api/owners";
 import { useSymbolSearch } from "../api/search";
 import { formatCategory } from "../lib/categories";
-import { getAssetTypeLabel, SELECTABLE_ASSET_TYPES } from "../lib/assetTypes";
+import {
+  getAssetTypeLabel,
+  isGoldAssetType,
+  SELECTABLE_ASSET_TYPES,
+} from "../lib/assetTypes";
 import {
   GOLD_PURITIES,
   calculateGoldPurchase,
   goldPurityLabel,
   normalizeGoldPurity,
 } from "../lib/gold";
-import { cn, formatCurrency, formatRelativeTime, todayISO } from "../lib/utils";
+import type {
+  GstMode,
+  MakingChargeMode,
+  WastageMode,
+} from "../lib/gold";
+import {
+  cn,
+  formatCurrency,
+  formatRelativeTime,
+  isCashMovementDate,
+  todayISO,
+} from "../lib/utils";
 import type { AssetCreate, AssetType, GoldPurity } from "../types";
 
 interface AssetFormProps {
@@ -40,7 +58,6 @@ const SEARCHABLE_TYPES: AssetType[] = [
   "arbitrage_fund",
 ];
 const REAL_ESTATE_TYPE: AssetType = "real_estate";
-const GOLD_TYPE: AssetType = "physical_gold";
 const WIZARD_STEPS = ["Type", "Details", "Holding", "Review"] as const;
 
 interface InitialEntry {
@@ -59,7 +76,10 @@ export default function AssetForm({
 }: AssetFormProps) {
   const isEditing = !!initial?.name;
   const today = todayISO();
+  const { data: ownersData } = useOwners();
+  const owners = (ownersData?.owners ?? []).map((owner) => owner.name);
 
+  const [owner, setOwner] = useState(initial?.owner ?? "");
   const [name, setName] = useState(initial?.name ?? "");
   const [assetType, setAssetType] = useState<AssetType>(initial?.asset_type ?? "stock");
   const [symbol, setSymbol] = useState(initial?.symbol ?? "");
@@ -84,14 +104,34 @@ export default function AssetForm({
   const [purity, setPurity] = useState<GoldPurity>(
     normalizeGoldPurity(initial?.gold_purity ?? initialDetails.purity),
   );
+  const [storeName, setStoreName] = useState("");
   const [goldPricePerGram, setGoldPricePerGram] = useState("");
-  const [wastagePercent, setWastagePercent] = useState("0");
-  const [gstPercent, setGstPercent] = useState("3");
+  const [goldValue, setGoldValue] = useState("");
   const [goldPriceTouched, setGoldPriceTouched] = useState(false);
+  const [wastageMode, setWastageMode] = useState<WastageMode>("percent");
+  const [wastageValue, setWastageValue] = useState("0");
+  const [makingMode, setMakingMode] = useState<MakingChargeMode>("flat");
+  const [makingValue, setMakingValue] = useState("");
+  const [discount, setDiscount] = useState("");
+  const [gstMode, setGstMode] = useState<GstMode>("percent");
+  const [gstValue, setGstValue] = useState("3");
+  const [totalPaidOverride, setTotalPaidOverride] = useState("");
+  const [hasDiamond, setHasDiamond] = useState(false);
+  const [diamonds, setDiamonds] = useState([
+    { carats: "", ratePerCarat: "", value: "" },
+  ]);
+  const [settingCharge, setSettingCharge] = useState("");
 
-  const isGold = assetType === GOLD_TYPE;
+  const isGold = isGoldAssetType(assetType);
+  const isDiamondJewellery = assetType === "diamond_jewellery";
   const purchaseIsToday = initialDate === today;
   const goldRates = useGoldRates(isGold && !isEditing);
+
+  useEffect(() => {
+    if (!owner && owners.length > 0) {
+      setOwner(owners[0]);
+    }
+  }, [owner, owners]);
   const currentGoldRate = goldRates.data?.rates[purity];
 
   useEffect(() => {
@@ -140,23 +180,41 @@ export default function AssetForm({
   }, [price, documentation, broker, assetType, initialUnits]);
 
   const goldGrams = parseFloat(initialUnits);
-  const goldRate = parseFloat(goldPricePerGram);
-  const parsedWastage = parseFloat(wastagePercent);
-  const parsedGst = parseFloat(gstPercent);
+  const goldRate = parseFloat(goldPricePerGram) || 0;
+  const parsedGoldValue = parseFloat(goldValue) || 0;
+  const parsedWastageValue = parseFloat(wastageValue) || 0;
+  const parsedMakingValue = parseFloat(makingValue) || 0;
+  const parsedSettingCharge = parseFloat(settingCharge) || 0;
+  const parsedDiscount = parseFloat(discount) || 0;
+  const parsedGstValue = parseFloat(gstValue) || 0;
+  const parsedTotalPaid = parseFloat(totalPaidOverride) || 0;
+  const parsedDiamonds = diamonds.map((diamond) => ({
+    carats: parseFloat(diamond.carats) || 0,
+    ratePerCarat: parseFloat(diamond.ratePerCarat) || 0,
+    value: parseFloat(diamond.value) || 0,
+  }));
   const goldBreakdown =
     !isNaN(goldGrams) &&
     goldGrams > 0 &&
-    !isNaN(goldRate) &&
-    goldRate > 0 &&
-    !isNaN(parsedWastage) &&
-    parsedWastage >= 0 &&
-    !isNaN(parsedGst) &&
-    parsedGst >= 0
-      ? calculateGoldPurchase(goldGrams, goldRate, parsedWastage, parsedGst)
+    (goldRate > 0 || parsedGoldValue > 0)
+      ? calculateGoldPurchase(goldGrams, goldRate, {
+          storeName,
+          goldValue: parsedGoldValue || undefined,
+          wastageMode,
+          wastageValue: parsedWastageValue,
+          makingMode,
+          makingValue: parsedMakingValue,
+          diamonds: hasDiamond ? parsedDiamonds : [],
+          settingCharge: hasDiamond ? parsedSettingCharge : 0,
+          discount: parsedDiscount,
+          gstMode,
+          gstValue: parsedGstValue,
+          totalPaid: parsedTotalPaid || undefined,
+        })
       : null;
 
   const handleAssetTypeChange = (type: AssetType) => {
-    const wasGold = assetType === GOLD_TYPE;
+    const wasGold = isGoldAssetType(assetType);
     setAssetType(type);
     setTypeChosen(true);
     setError("");
@@ -167,14 +225,29 @@ export default function AssetForm({
       setDocumentation("");
       setBroker("");
     }
-    if (type !== GOLD_TYPE) {
+    if (!isGoldAssetType(type)) {
       setPurity("22k");
+      setStoreName("");
       setGoldPricePerGram("");
-      setWastagePercent("0");
-      setGstPercent("3");
+      setGoldValue("");
+      setWastageMode("percent");
+      setWastageValue("0");
+      setMakingMode("flat");
+      setMakingValue("");
+      setDiscount("");
+      setGstMode("percent");
+      setGstValue("3");
+      setTotalPaidOverride("");
       setGoldPriceTouched(false);
+      setHasDiamond(false);
+      setDiamonds([{ carats: "", ratePerCarat: "", value: "" }]);
+      setSettingCharge("");
+    } else if (type !== "diamond_jewellery") {
+      setHasDiamond(false);
+      setDiamonds([{ carats: "", ratePerCarat: "", value: "" }]);
+      setSettingCharge("");
     }
-    if (type === GOLD_TYPE || wasGold) {
+    if (isGoldAssetType(type) || wasGold) {
       setInitialValue("");
       setInitialUnits("");
     }
@@ -186,6 +259,33 @@ export default function AssetForm({
     const rate = goldRates.data?.rates[value];
     setGoldPricePerGram(
       purchaseIsToday && rate ? String(rate.price_per_gram) : "",
+    );
+  };
+
+  const updateDiamond = (
+    index: number,
+    field: "carats" | "ratePerCarat" | "value",
+    value: string,
+  ) => {
+    setDiamonds((current) =>
+      current.map((diamond, diamondIndex) =>
+        diamondIndex === index ? { ...diamond, [field]: value } : diamond,
+      ),
+    );
+  };
+
+  const addDiamond = () => {
+    setDiamonds((current) => [
+      ...current,
+      { carats: "", ratePerCarat: "", value: "" },
+    ]);
+  };
+
+  const removeDiamond = (index: number) => {
+    setDiamonds((current) =>
+      current.length === 1
+        ? current
+        : current.filter((_, diamondIndex) => diamondIndex !== index),
     );
   };
 
@@ -204,9 +304,9 @@ export default function AssetForm({
 
   const wantsInitialEntry = () => {
     if (isGold) {
-      // The live rate is prefilled, so only the weight means that the user
-      // intended to record an opening purchase.
-      return initialUnits.trim() !== "";
+      // The live rate is prefilled, so the weight (or a diamond) means that
+      // the user intended to record an opening purchase.
+      return initialUnits.trim() !== "" || hasDiamond;
     }
     return (
       initialValue.trim() !== "" ||
@@ -227,16 +327,46 @@ export default function AssetForm({
         setError("Gold weight must be greater than zero");
         return null;
       }
-      if (isNaN(goldRate) || goldRate <= 0) {
-        setError("Gold price must be greater than zero");
+      if (goldRate <= 0 && parsedGoldValue <= 0) {
+        setError("Enter the gold rate or the total gold value");
         return null;
       }
-      if (isNaN(parsedWastage) || parsedWastage < 0) {
+      if (parsedWastageValue < 0) {
         setError("Wastage cannot be negative");
         return null;
       }
-      if (isNaN(parsedGst) || parsedGst < 0) {
+      if (parsedMakingValue < 0) {
+        setError("Making charge cannot be negative");
+        return null;
+      }
+      if (parsedDiscount < 0) {
+        setError("Discount cannot be negative");
+        return null;
+      }
+      if (parsedGstValue < 0) {
         setError("GST cannot be negative");
+        return null;
+      }
+      if (hasDiamond) {
+        if (parsedDiamonds.length === 0) {
+          setError("Add at least one diamond or turn off the diamond option");
+          return null;
+        }
+        for (const [index, diamond] of parsedDiamonds.entries()) {
+          if (diamond.carats <= 0) {
+            setError(`Diamond ${index + 1} weight must be greater than zero`);
+            return null;
+          }
+          if (diamond.ratePerCarat <= 0 && diamond.value <= 0) {
+            setError(
+              `Enter the rate or value for diamond ${index + 1}`,
+            );
+            return null;
+          }
+        }
+      }
+      if (isNaN(parsedSettingCharge) || parsedSettingCharge < 0) {
+        setError("Setting charge cannot be negative");
         return null;
       }
       if (initialDate > today) {
@@ -244,26 +374,58 @@ export default function AssetForm({
         return null;
       }
 
-      const breakdown = calculateGoldPurchase(
-        goldGrams,
-        goldRate,
-        parsedWastage,
-        parsedGst,
-      );
+      const breakdown = calculateGoldPurchase(goldGrams, goldRate, {
+        storeName,
+        goldValue: parsedGoldValue || undefined,
+        wastageMode,
+        wastageValue: parsedWastageValue,
+        makingMode,
+        makingValue: parsedMakingValue,
+        diamonds: hasDiamond ? parsedDiamonds : [],
+        settingCharge: hasDiamond ? parsedSettingCharge : 0,
+        discount: parsedDiscount,
+        gstMode,
+        gstValue: parsedGstValue,
+        totalPaid: parsedTotalPaid || undefined,
+      });
       return {
         date: initialDate,
-        value: breakdown.goldValue,
+        value: breakdown.assetValue,
         units: goldGrams,
         cash_value: breakdown.totalPaid,
         details: {
-          gold_price_per_gram: breakdown.pricePerGram,
+          store_name: breakdown.storeName || undefined,
+          gold_price_per_gram: breakdown.pricePerGram ?? undefined,
           gold_value: breakdown.goldValue,
-          wastage_percent: breakdown.wastagePercent,
+          wastage_mode: breakdown.wastageMode ?? undefined,
+          wastage_percent: breakdown.wastagePercent ?? undefined,
+          wastage_grams: breakdown.wastageGrams ?? undefined,
           wastage_amount: breakdown.wastageAmount,
-          gst_percent: breakdown.gstPercent,
-          gst_amount: breakdown.gstAmount,
-          total_paid: breakdown.totalPaid,
+          making_charge_mode: breakdown.makingMode ?? undefined,
+          making_charge_rate: breakdown.makingRate ?? undefined,
+          making_charge: breakdown.makingCharge,
+          discount: breakdown.discount,
+          gst_mode: gstMode,
+          ...(gstMode === "percent"
+            ? { gst_percent: parsedGstValue }
+            : { gst_amount: parsedGstValue }),
+          ...(parsedTotalPaid > 0 ? { total_paid: parsedTotalPaid } : {}),
           purity,
+          ...(hasDiamond
+            ? {
+                diamonds: breakdown.diamonds.map((diamond) => ({
+                  carats: diamond.carats,
+                  rate_per_carat: diamond.ratePerCarat ?? undefined,
+                  value: diamond.value,
+                })),
+                diamond_carats: breakdown.diamondCarats,
+                diamond_gross_value: breakdown.diamondGrossValue,
+                diamond_value: breakdown.diamondValue,
+                ...(breakdown.settingCharge > 0
+                  ? { setting_charge: breakdown.settingCharge }
+                  : {}),
+              }
+            : {}),
         },
       };
     }
@@ -323,7 +485,13 @@ export default function AssetForm({
     if (!wantsInitialEntry()) return "None";
     if (isGold) {
       return goldBreakdown
-        ? `${formatCurrency(goldBreakdown.goldValue)} · ${initialUnits} g`
+        ? `${formatCurrency(
+            goldBreakdown.assetValue,
+          )} · ${initialUnits} g${
+            goldBreakdown.diamondCarats > 0
+              ? ` · ${goldBreakdown.diamondCarats} ct diamond`
+              : ""
+          }`
         : "Entered on the Holding step";
     }
     const value = parseFloat(initialValue);
@@ -343,8 +511,13 @@ export default function AssetForm({
       setError("Name is required");
       return;
     }
+    if (!owner && owners.length === 0) {
+      setError("Owner is required");
+      return;
+    }
 
     const payload: AssetCreate = {
+      owner: owner || owners[0],
       name: name.trim(),
       asset_type: assetType,
       symbol: SEARCHABLE_TYPES.includes(assetType) ? symbol.trim() || undefined : undefined,
@@ -496,6 +669,21 @@ export default function AssetForm({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="asset_owner">Owner</Label>
+            <Select
+              id="asset_owner"
+              value={owner}
+              onChange={(event) => setOwner(event.target.value)}
+            >
+              {owners.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
           {isEditing && (
             <div className="space-y-2">
               <Label htmlFor="asset_type">Asset Type</Label>
@@ -595,7 +783,7 @@ export default function AssetForm({
               </p>
               <p className="text-xs text-muted-foreground">
                 {isGold
-                  ? "Enter the invoice rate, weight, wastage and GST. Only the gold value counts in your portfolio; the total is paid from cash."
+                  ? "Enter the invoice rate, weight, wastage and GST. Gold and diamond values count in your portfolio; the total is paid from cash."
                   : assetType === REAL_ESTATE_TYPE
                     ? "Add the purchase cost so valuation starts correctly. This amount is paid from cash."
                     : "Optional — the amount is paid from your cash balance. Add cash first if needed."}
@@ -605,20 +793,30 @@ export default function AssetForm({
 
           {isGold ? (
             <>
+              <div className="space-y-2">
+                <Label htmlFor="gold_store_name">Store name</Label>
+                <Input
+                  id="gold_store_name"
+                  value={storeName}
+                  onChange={(e) => setStoreName(e.target.value)}
+                  placeholder="e.g. Elite Jewellers"
+                />
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="gold_grams">Weight (grams)</Label>
+                  <Label htmlFor="gold_grams">Gold weight (grams)</Label>
                   <Input
                     id="gold_grams"
                     type="number"
                     step="0.001"
                     value={initialUnits}
                     onChange={(e) => setInitialUnits(e.target.value)}
-                    placeholder="e.g. 10"
+                    placeholder="e.g. 7.156"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="gold_price">Gold price (₹/gram)</Label>
+                  <Label htmlFor="gold_price">Gold rate (₹/gram)</Label>
                   <Input
                     id="gold_price"
                     type="number"
@@ -631,33 +829,129 @@ export default function AssetForm({
                     placeholder={
                       currentGoldRate
                         ? String(currentGoldRate.price_per_gram)
-                        : "e.g. 12815"
+                        : "Optional"
                     }
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="gold_wastage">Wastage (%)</Label>
+                  <Label htmlFor="gold_value">Gold value (₹)</Label>
                   <Input
-                    id="gold_wastage"
+                    id="gold_value"
                     type="number"
                     step="0.01"
-                    value={wastagePercent}
-                    onChange={(e) => setWastagePercent(e.target.value)}
-                    placeholder="e.g. 8"
+                    value={goldValue}
+                    onChange={(e) => setGoldValue(e.target.value)}
+                    placeholder="Optional override"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="gold_gst">GST (%)</Label>
+                  <Label htmlFor="gold_wastage_mode">Wastage type</Label>
+                  <Select
+                    id="gold_wastage_mode"
+                    value={wastageMode}
+                    onChange={(e) =>
+                      setWastageMode(e.target.value as WastageMode)
+                    }
+                  >
+                    <option value="percent">Percentage</option>
+                    <option value="grams">Grams</option>
+                    <option value="amount">Amount (₹)</option>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_wastage_value">
+                    Wastage{" "}
+                    {wastageMode === "percent"
+                      ? "(%)"
+                      : wastageMode === "grams"
+                        ? "(grams)"
+                        : "(₹)"}
+                  </Label>
                   <Input
-                    id="gold_gst"
+                    id="gold_wastage_value"
                     type="number"
-                    step="0.01"
-                    value={gstPercent}
-                    onChange={(e) => setGstPercent(e.target.value)}
-                    placeholder="3"
+                    step="0.0001"
+                    value={wastageValue}
+                    onChange={(e) => setWastageValue(e.target.value)}
+                    placeholder="Optional"
                   />
                 </div>
-                <div className="space-y-2 sm:col-span-2">
+                <div className="space-y-2">
+                  <Label htmlFor="gold_making_mode">Making charge type</Label>
+                  <Select
+                    id="gold_making_mode"
+                    value={makingMode}
+                    onChange={(e) =>
+                      setMakingMode(e.target.value as MakingChargeMode)
+                    }
+                  >
+                    <option value="flat">Flat amount</option>
+                    <option value="per_gram">Per gram</option>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_making_value">
+                    Making charge{" "}
+                    {makingMode === "per_gram" ? "(₹/g)" : "(₹)"}
+                  </Label>
+                  <Input
+                    id="gold_making_value"
+                    type="number"
+                    step="0.01"
+                    value={makingValue}
+                    onChange={(e) => setMakingValue(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_discount">Discount (₹)</Label>
+                  <Input
+                    id="gold_discount"
+                    type="number"
+                    step="0.01"
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_gst_mode">GST type</Label>
+                  <Select
+                    id="gold_gst_mode"
+                    value={gstMode}
+                    onChange={(e) => setGstMode(e.target.value as GstMode)}
+                  >
+                    <option value="percent">Percentage</option>
+                    <option value="amount">Amount (₹)</option>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_gst_value">
+                    GST {gstMode === "percent" ? "(%)" : "(₹)"}
+                  </Label>
+                  <Input
+                    id="gold_gst_value"
+                    type="number"
+                    step="0.01"
+                    value={gstValue}
+                    onChange={(e) => setGstValue(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gold_total_paid">
+                    Total paid on bill (₹)
+                  </Label>
+                  <Input
+                    id="gold_total_paid"
+                    type="number"
+                    step="0.01"
+                    value={totalPaidOverride}
+                    onChange={(e) => setTotalPaidOverride(e.target.value)}
+                    placeholder="Optional override"
+                  />
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="initial_date">Purchase Date</Label>
                   <Input
                     id="initial_date"
@@ -667,6 +961,143 @@ export default function AssetForm({
                   />
                 </div>
               </div>
+
+              {!isCashMovementDate(initialDate) && (
+                <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  This is a backdated gold purchase. It will be added to your
+                  portfolio history without deducting from Cash.
+                </p>
+              )}
+
+              {isDiamondJewellery && (
+                <>
+                  <label className="flex items-start gap-2.5 rounded-lg border border-border/70 px-3.5 py-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={hasDiamond}
+                      onChange={(event) => setHasDiamond(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                    <span>
+                      <span className="font-medium">Add diamond / stone</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Add one line per diamond or stone size. Diamond value
+                        counts in the asset; setting charge is paid from cash.
+                      </span>
+                    </span>
+                  </label>
+
+                  {hasDiamond && (
+                <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium">Diamonds</p>
+                    <p className="text-xs text-muted-foreground">
+                      Each size can have its own rate per carat.
+                    </p>
+                  </div>
+
+                  <div className="hidden grid-cols-[1fr_1fr_1fr_auto] gap-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+                    <span>Weight (ct)</span>
+                    <span>Rate (₹/ct)</span>
+                    <span>Value (₹)</span>
+                    <span className="w-9" />
+                  </div>
+
+                  {diamonds.map((diamond, index) => {
+                    const carats = parseFloat(diamond.carats) || 0;
+                    const rate = parseFloat(diamond.ratePerCarat) || 0;
+                    const directValue = parseFloat(diamond.value) || 0;
+                    return (
+                      <div
+                        key={index}
+                        className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-center"
+                      >
+                        <Input
+                          type="number"
+                          step="0.0001"
+                          value={diamond.carats}
+                          onChange={(event) =>
+                            updateDiamond(index, "carats", event.target.value)
+                          }
+                          placeholder="Weight in ct"
+                          aria-label={`Diamond ${index + 1} weight`}
+                        />
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={diamond.ratePerCarat}
+                          onChange={(event) =>
+                            updateDiamond(
+                              index,
+                              "ratePerCarat",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="Rate per carat"
+                          aria-label={`Diamond ${index + 1} rate`}
+                        />
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={diamond.value}
+                          onChange={(event) =>
+                            updateDiamond(index, "value", event.target.value)
+                          }
+                          placeholder="Optional"
+                          aria-label={`Diamond ${index + 1} value`}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeDiamond(index)}
+                          disabled={diamonds.length === 1}
+                          aria-label={`Remove diamond ${index + 1}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                        {carats > 0 && rate > 0 && (
+                          <p className="text-xs text-muted-foreground sm:col-span-4">
+                            Diamond {index + 1}: {formatCurrency(carats * rate)}
+                          </p>
+                        )}
+                        {carats > 0 && rate <= 0 && directValue > 0 && (
+                          <p className="text-xs text-muted-foreground sm:col-span-4">
+                            Diamond {index + 1}: {formatCurrency(directValue)}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addDiamond}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add another diamond
+                    </Button>
+                    <div className="w-full sm:w-52">
+                      <Label htmlFor="setting_charge">
+                        Diamond setting charge (₹)
+                      </Label>
+                      <Input
+                        id="setting_charge"
+                        type="number"
+                        step="0.01"
+                        value={settingCharge}
+                        onChange={(e) => setSettingCharge(e.target.value)}
+                        placeholder="Optional"
+                      />
+                    </div>
+                  </div>
+                </div>
+                  )}
+                </>
+              )}
 
               <div className="rounded-lg border border-border/70 bg-background/70 px-3.5 py-3 text-sm">
                 {!purchaseIsToday ? (
@@ -713,23 +1144,78 @@ export default function AssetForm({
                   <dl className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-muted-foreground">
-                        Gold value ({goldGrams} g × {formatCurrency(goldRate)})
+                        Gold value
+                        {goldBreakdown.pricePerGram
+                          ? ` (${goldGrams} g × ${formatCurrency(
+                              goldBreakdown.pricePerGram,
+                            )})`
+                          : ""}
                       </dt>
                       <dd className="font-semibold tabular-nums">
                         {formatCurrency(goldBreakdown.goldValue)}
                       </dd>
                     </div>
+                    {goldBreakdown.wastageAmount > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">
+                          Wastage
+                          {goldBreakdown.wastageMode === "percent" &&
+                          goldBreakdown.wastagePercent != null
+                            ? ` (${goldBreakdown.wastagePercent}%)`
+                            : goldBreakdown.wastageMode === "grams" &&
+                                goldBreakdown.wastageGrams != null
+                              ? ` (${goldBreakdown.wastageGrams} g)`
+                              : ""}
+                        </dt>
+                        <dd className="font-medium tabular-nums">
+                          {formatCurrency(goldBreakdown.wastageAmount)}
+                        </dd>
+                      </div>
+                    )}
+                    {goldBreakdown.makingCharge > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Making charge</dt>
+                        <dd className="font-medium tabular-nums">
+                          {formatCurrency(goldBreakdown.makingCharge)}
+                        </dd>
+                      </div>
+                    )}
+                    {goldBreakdown.diamondCarats > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">
+                          Diamonds ({goldBreakdown.diamonds.length} ·{" "}
+                          {goldBreakdown.diamondCarats} ct)
+                        </dt>
+                        <dd className="font-medium tabular-nums">
+                          {formatCurrency(goldBreakdown.diamondGrossValue)}
+                        </dd>
+                      </div>
+                    )}
+                    {goldBreakdown.settingCharge > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">
+                          Diamond setting charge
+                        </dt>
+                        <dd className="font-medium tabular-nums">
+                          {formatCurrency(goldBreakdown.settingCharge)}
+                        </dd>
+                      </div>
+                    )}
+                    {goldBreakdown.discount > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Discount</dt>
+                        <dd className="font-medium tabular-nums text-rose-600 dark:text-rose-400">
+                          −{formatCurrency(goldBreakdown.discount)}
+                        </dd>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-muted-foreground">
-                        Wastage ({parsedWastage}%)
-                      </dt>
-                      <dd className="font-medium tabular-nums">
-                        {formatCurrency(goldBreakdown.wastageAmount)}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">
-                        GST ({parsedGst}%)
+                        GST
+                        {goldBreakdown.gstMode === "percent" &&
+                        goldBreakdown.gstPercent != null
+                          ? ` (${goldBreakdown.gstPercent}%)`
+                          : ""}
                       </dt>
                       <dd className="font-medium tabular-nums">
                         {formatCurrency(goldBreakdown.gstAmount)}
@@ -855,6 +1341,10 @@ export default function AssetForm({
             <section className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-4">
               <p className="text-sm font-semibold">Review</p>
               <dl className="space-y-2 text-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-muted-foreground">Owner</dt>
+                  <dd className="text-right font-medium">{owner || "—"}</dd>
+                </div>
                 <div className="flex items-start justify-between gap-4">
                   <dt className="text-muted-foreground">Type</dt>
                   <dd className="text-right font-medium">

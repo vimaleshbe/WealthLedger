@@ -9,8 +9,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlmodel import Session
 
 from app.core.entry_types import EntryType
-from app.db import engine
-from app.models import Asset, AssetEntry, MarketDataCache, PortfolioSnapshot
+from app.db import engine, init_db
+from app.models import (
+    Asset,
+    AssetEntry,
+    MarketDataCache,
+    Owner,
+    PortfolioSnapshot,
+    XirrSnapshot,
+)
+from app.services.owners import ensure_owner_seed
 
 
 def parse_datetime(value):
@@ -23,10 +31,16 @@ def restore_database(path: str = "portfolio_backup.json") -> None:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
 
+    # Make sure the schema (including the auth/owner tables) exists before
+    # clearing anything. This only adds missing tables and columns.
+    init_db()
+
     with Session(engine) as session:
         # Clear existing data in reverse dependency order
         session.exec(MarketDataCache.__table__.delete())
         session.exec(PortfolioSnapshot.__table__.delete())
+        session.exec(XirrSnapshot.__table__.delete())
+        session.exec(Owner.__table__.delete())
         session.exec(AssetEntry.__table__.delete())
         session.exec(Asset.__table__.delete())
 
@@ -34,6 +48,7 @@ def restore_database(path: str = "portfolio_backup.json") -> None:
         for item in data.get("assets", []):
             asset = Asset(
                 id=item["id"],
+                owner=item.get("owner") or "Owner",
                 name=item["name"],
                 asset_type=item["asset_type"],
                 category=item["category"],
@@ -87,6 +102,9 @@ def restore_database(path: str = "portfolio_backup.json") -> None:
             )
             session.add(cache)
 
+        session.flush()
+        # Rebuild the owner labels from the restored assets.
+        ensure_owner_seed(session)
         session.commit()
 
     print(f"Restored from {path}")

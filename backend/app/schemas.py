@@ -2,12 +2,18 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.asset_types import AssetType, Category, get_category
+from app.core.asset_types import (
+    AssetType,
+    Category,
+    get_category,
+    is_gold_asset_type,
+)
 from app.core.entry_types import EntryType
 from app.core.gold import normalize_gold_purity, parse_gold_purity
 
 
 class AssetBase(BaseModel):
+    owner: str | None = Field(default=None, max_length=64)
     name: str = Field(..., min_length=1)
     asset_type: AssetType
     symbol: str | None = None
@@ -17,12 +23,21 @@ class AssetBase(BaseModel):
 
 class AssetWriteBase(AssetBase):
     @model_validator(mode="after")
+    def validate_owner(self) -> "AssetWriteBase":
+        if self.owner is not None:
+            self.owner = self.owner.strip()
+            if not self.owner:
+                raise ValueError("Owner is required.")
+        return self
+
+    @model_validator(mode="after")
     def validate_gold_purity(self) -> "AssetWriteBase":
-        if self.asset_type == AssetType.PHYSICAL_GOLD:
+        if is_gold_asset_type(self.asset_type):
             purity = parse_gold_purity((self.details or {}).get("purity"))
             if purity is None:
                 raise ValueError(
-                    "Physical gold requires details.purity to be '22k' or '24k'."
+                    "Gold requires details.purity to be one of "
+                    "'14k', '18k', '22k', or '24k'."
                 )
             self.details = {**(self.details or {}), "purity": purity.value}
         return self
@@ -44,6 +59,7 @@ class AssetRead(AssetBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    owner: str
     category: Category
     gold_purity: str | None = None
     created_at: datetime
@@ -53,7 +69,7 @@ class AssetRead(AssetBase):
     def normalize_category(self) -> "AssetRead":
         # Older rows may still have retirement/commodities categories.
         self.category = get_category(self.asset_type)
-        if self.asset_type == AssetType.PHYSICAL_GOLD:
+        if is_gold_asset_type(self.asset_type):
             self.gold_purity = normalize_gold_purity(
                 (self.details or {}).get("purity")
             ).value
@@ -154,6 +170,8 @@ class AssetValuation(BaseModel):
     price_fetched_at: datetime | None = None
     price_unit: str | None = None
     gold_purity: str | None = None
+    diamond_carats: float | None = None
+    diamond_value: float | None = None
 
 
 class FDRead(BaseModel):
@@ -196,6 +214,7 @@ class RetirementSummaryRead(BaseModel):
 
 class RetirementAccountRead(RetirementSummaryRead):
     name: str
+    owner: str
 
 
 class RetirementListRead(BaseModel):
@@ -244,6 +263,36 @@ class XirrHistoryResponse(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=128)
     password: str = Field(..., min_length=1, max_length=512)
+
+
+class SetupRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=128)
+    password: str = Field(..., min_length=8, max_length=512)
+    owner_name: str | None = Field(default=None, max_length=64)
+
+
+class AuthStatus(BaseModel):
+    setup_required: bool
+    needs_owner: bool
+
+
+class OwnerRead(BaseModel):
+    id: int
+    name: str
+    is_default: bool = False
+    asset_count: int = 0
+
+
+class OwnersResponse(BaseModel):
+    owners: list[OwnerRead]
+
+
+class OwnerCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+
+
+class OwnerUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
 
 
 class SessionRead(BaseModel):

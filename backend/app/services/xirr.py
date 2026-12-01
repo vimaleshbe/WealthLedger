@@ -2,7 +2,12 @@ from datetime import date, datetime
 
 from sqlmodel import Session, select
 
-from app.core.asset_types import AssetType, Category, get_effective_category
+from app.core.asset_types import (
+    AssetType,
+    Category,
+    get_effective_category,
+    is_gold_asset_type,
+)
 from app.core.entry_types import EntryType
 from app.core.gold import purity_from_asset
 from app.models import Asset, AssetEntry, MarketDataCache
@@ -85,6 +90,8 @@ def get_scope_assets(session: Session, scope: str) -> list[Asset]:
         AssetType.STOCK.value,
         AssetType.MUTUAL_FUND.value,
         AssetType.PHYSICAL_GOLD.value,
+        AssetType.GOLD_JEWELLERY.value,
+        AssetType.DIAMOND_JEWELLERY.value,
     ]
 
     assets = session.exec(select(Asset).where(Asset.asset_type.in_(asset_types))).all()
@@ -143,10 +150,13 @@ def get_portfolio_xirr(
                 # Interest grows the balance but is not an external cash flow.
                 continue
             has_flows = True
+            details = entry.details or {}
             if entry.entry_type == EntryType.SELL:
                 # Sale proceeds are an inflow back into the portfolio
                 cash_value = (
-                    entry.cash_value if entry.cash_value is not None else entry.value
+                    entry.cash_value
+                    if entry.cash_value is not None
+                    else details.get("total_paid") or entry.value
                 )
                 cashflows.append((entry_date, cash_value))
             else:
@@ -154,11 +164,11 @@ def get_portfolio_xirr(
                 # amount, including wastage and GST, because that is what left
                 # the investor's cash.
                 outflow = entry.value
-                if asset.asset_type == AssetType.PHYSICAL_GOLD:
+                if is_gold_asset_type(asset.asset_type):
                     outflow = (
                         entry.cash_value
                         if entry.cash_value is not None
-                        else entry.value
+                        else details.get("total_paid") or entry.value
                     )
                 cashflows.append((entry_date, -outflow))
 
@@ -168,6 +178,8 @@ def get_portfolio_xirr(
         # Current value is an inflow as of the valuation date
         invested_value = 0.0
         total_units = 0.0
+        bought_units = 0.0
+        diamond_value = 0.0
         for entry in entries:
             entry_date = datetime.strptime(entry.date, "%Y-%m-%d").date()
             if entry_date > valuation_date:
@@ -175,15 +187,26 @@ def get_portfolio_xirr(
             if entry.entry_type == EntryType.BUY:
                 invested_value += entry.value
                 total_units += entry.units
+                bought_units += entry.units
+                if is_gold_asset_type(asset.asset_type):
+                    details = entry.details or {}
+                    try:
+                        diamond_value += float(details.get("diamond_value") or 0)
+                    except (TypeError, ValueError):
+                        pass
             elif entry.entry_type == EntryType.SELL:
                 invested_value -= entry.value
                 total_units -= entry.units
 
         invested_value = max(invested_value, 0.0)
         total_units = max(total_units, 0.0)
+        if bought_units > 0:
+            diamond_value *= min(total_units / bought_units, 1.0)
+        else:
+            diamond_value = 0.0
 
         cache = None
-        if asset.asset_type == AssetType.PHYSICAL_GOLD:
+        if is_gold_asset_type(asset.asset_type):
             # The cached gold rate is a today-only valuation. Historical
             # XIRR points fall back to the metal cost basis rather than
             # applying today's rate to a past date.
@@ -200,7 +223,9 @@ def get_portfolio_xirr(
         price = price_overrides.get(asset.id) if price_overrides else None
         if price is None:
             price = cache.price if cache else None
-        current_value = round(total_units * price, 2) if price else invested_value
+        current_value = (
+            round(total_units * price + diamond_value, 2) if price else invested_value
+        )
         cashflows.append((valuation_date, current_value))
 
     if len(cashflows) < 2:

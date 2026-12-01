@@ -13,6 +13,7 @@ export function useTransactions() {
             entries.map((entry) => ({
               ...entry,
               asset_name: asset.name,
+              asset_owner: asset.owner,
               asset_type: asset.asset_type,
             }))
           )

@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 from sqlmodel import Session, select
 
-from app.core.asset_types import AssetType
+from app.core.asset_types import AssetType, is_gold_asset_type
 from app.core.gold import purity_from_asset
 from app.models import Asset, MarketDataCache
 from app.services.gold_rates import (
@@ -148,7 +148,7 @@ def fetch_market_price(asset_type: AssetType, symbol: str) -> tuple[float, str]:
 
 
 def sync_asset_price(session: Session, asset: Asset) -> MarketDataCache | None:
-    if asset.asset_type == AssetType.PHYSICAL_GOLD:
+    if is_gold_asset_type(asset.asset_type):
         purity = purity_from_asset(asset)
         cache = get_cached_gold_rate(session, purity)
         if cache is not None:
@@ -192,7 +192,7 @@ def sync_all_market_data(session: Session) -> None:
     """Sync every asset, fetching the shared gold rates only once."""
     assets = session.exec(select(Asset)).all()
 
-    if any(asset.asset_type == AssetType.PHYSICAL_GOLD for asset in assets):
+    if any(is_gold_asset_type(asset.asset_type) for asset in assets):
         try:
             sync_gold_rates(session)
         except GoldRateError:
@@ -201,7 +201,7 @@ def sync_all_market_data(session: Session) -> None:
             pass
 
     for asset in assets:
-        if asset.asset_type == AssetType.PHYSICAL_GOLD:
+        if is_gold_asset_type(asset.asset_type):
             continue
         sync_asset_price(session, asset)
 

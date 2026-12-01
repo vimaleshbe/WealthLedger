@@ -19,6 +19,7 @@ from app.core.asset_types import AssetType, Category
 from app.core.entry_types import EntryType
 from app.models import Asset, AssetEntry
 from app.services.fd import is_fd_asset
+from app.services.owners import create_owner, get_default_owner
 from app.services.retirement import (
     get_retirement_invested_value,
     get_retirement_units,
@@ -41,7 +42,13 @@ def get_or_create_cash_asset(session: Session) -> Asset:
     if asset:
         return asset
 
+    owner = get_default_owner(session)
+    if owner is None:
+        # Defensive fallback for a database that predates the owner table.
+        owner = create_owner(session, "Owner").name
+
     asset = Asset(
+        owner=owner,
         name=CASH_ASSET_NAME,
         asset_type=AssetType.CASH,
         category=Category.CASH,

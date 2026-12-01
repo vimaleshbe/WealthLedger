@@ -11,7 +11,7 @@ const Select = React.forwardRef<
       <select
         ref={ref}
         className={cn(
-          "flex h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-background/70 px-3.5 py-2 pr-10 text-sm text-foreground shadow-sm transition-colors hover:border-border focus-visible:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full cursor-pointer appearance-none rounded-lg border border-input bg-background/70 px-3.5 py-2 pr-10 text-base text-foreground shadow-sm transition-colors hover:border-border focus-visible:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm",
           className,
         )}
         {...props}

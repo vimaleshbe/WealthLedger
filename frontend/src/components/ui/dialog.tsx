@@ -53,7 +53,7 @@ export function Dialog({
       />
       <div
         className={cn(
-          "relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border/70 bg-card shadow-2xl animate-slide-up sm:rounded-2xl",
+          "relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border/70 bg-card shadow-2xl animate-slide-up sm:rounded-2xl",
           className,
         )}
       >
@@ -89,7 +89,7 @@ export function Dialog({
           </button>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
           {children}
         </div>
       </div>

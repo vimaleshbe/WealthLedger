@@ -59,13 +59,7 @@ export default function AssetFormPage() {
   if (error) return <ErrorState onRetry={refetch} />;
 
   if (asset && isRetirementAssetType(asset.asset_type)) {
-    const path =
-      asset.asset_type === "pf"
-        ? "/pf"
-        : asset.asset_type === "ppf"
-          ? "/ppf"
-          : "/nps";
-    return <Navigate to={path} replace />;
+    return <Navigate to={`/retirement/${asset.id}`} replace />;
   }
   if (asset && isFdAssetType(asset.asset_type)) {
     return <Navigate to={`/fd/${asset.id}`} replace />;

@@ -12,6 +12,37 @@ engine = create_engine(
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     _migrate_asset_entry_table()
+    _migrate_asset_owner_column()
+
+
+def _migrate_asset_owner_column() -> None:
+    """Add the owner label to existing assets and backfill one owner.
+
+    Owner is a display/grouping label for the people sharing this portfolio.
+    Existing rows are assigned to the first configured owner.
+    """
+    with engine.begin() as conn:
+        row = conn.exec_driver_sql(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'asset'"
+        ).fetchone()
+        if not row:
+            return
+
+        columns = {
+            column[1] for column in conn.exec_driver_sql("PRAGMA table_info(asset)")
+        }
+        if "owner" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE asset ADD COLUMN owner VARCHAR NOT NULL DEFAULT ''"
+            )
+
+        conn.exec_driver_sql(
+            "UPDATE asset SET owner = ? WHERE owner IS NULL OR owner = ''",
+            ("Owner",),
+        )
+        conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_asset_owner ON asset(owner)"
+        )
 
 
 def _migrate_asset_entry_table() -> None:

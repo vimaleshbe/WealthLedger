@@ -10,6 +10,7 @@ import {
   ENTRY_TYPE_LABELS,
   getAssetTypeLabel,
   isCashEntry,
+  isGoldAssetType,
   isRetirementAssetType,
 } from "../lib/assetTypes";
 import {
@@ -126,7 +127,7 @@ export default function Transactions() {
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur">
                   <tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                     <th className="px-4 py-3 font-semibold sm:px-5">Date</th>
@@ -145,7 +146,7 @@ export default function Transactions() {
                 <tbody className="divide-y divide-border/60">
                   {filtered.map((txn) => {
                     const cashEntry = isCashEntry(txn.entry_type);
-                    const isGold = txn.asset_type === "physical_gold";
+                    const isGold = isGoldAssetType(txn.asset_type);
                     const isRetirement = isRetirementAssetType(txn.asset_type);
                     const amount = txn.cash_value ?? txn.value;
                     const isCredit =
@@ -178,8 +179,9 @@ export default function Transactions() {
                               <p className="max-w-[280px] truncate font-medium">
                                 {txn.asset_name}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">
-                                {getAssetTypeLabel(txn.asset_type)}
+                              <p className="text-[11px] capitalize text-muted-foreground">
+                                {getAssetTypeLabel(txn.asset_type)} ·{" "}
+                                {txn.asset_owner}
                               </p>
                             </div>
                           </div>

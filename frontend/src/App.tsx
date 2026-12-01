@@ -9,14 +9,16 @@ import {
   Banknote,
   Building2,
   Landmark,
-  PiggyBank,
+  Settings as SettingsIcon,
 } from "lucide-react";
 import NavLink from "./components/NavLink";
+import MobileNav from "./components/MobileNav";
 import SyncButton from "./components/SyncButton";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/ui/toast";
 import { useAuth } from "./components/AuthProvider";
 import Login from "./pages/Login";
+import Setup from "./pages/Setup";
 import { cn } from "./lib/utils";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -31,6 +33,7 @@ const RetirementAccountPage = lazy(
   () => import("./pages/RetirementAccountPage"),
 );
 const Transactions = lazy(() => import("./pages/Transactions"));
+const SettingsPage = lazy(() => import("./pages/Settings"));
 
 function RouteProgress() {
   const { pathname } = useLocation();
@@ -120,7 +123,7 @@ function Header() {
         </Link>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <nav className="flex items-center gap-1 rounded-xl border border-border/60 bg-card/70 p-1 shadow-sm">
+          <nav className="hidden items-center gap-1 rounded-xl border border-border/60 bg-card/70 p-1 shadow-sm lg:flex">
             <NavLink to="/" end>
               <LayoutDashboard className="h-4 w-4" />
               <span className="hidden xl:inline">Dashboard</span>
@@ -137,35 +140,23 @@ function Header() {
               <Building2 className="h-4 w-4" />
               <span className="hidden xl:inline">FD</span>
             </NavLink>
-            <span className="flex xl:hidden">
-              <NavLink to="/retirement">
-                <Landmark className="h-4 w-4" />
-                <span className="sr-only">Retirement</span>
-              </NavLink>
-            </span>
-            <span className="hidden xl:flex">
-              <NavLink to="/pf">
-                <Landmark className="h-4 w-4" />
-                <span>PF</span>
-              </NavLink>
-            </span>
-            <span className="hidden xl:flex">
-              <NavLink to="/ppf">
-                <Wallet className="h-4 w-4" />
-                <span>PPF</span>
-              </NavLink>
-            </span>
-            <span className="hidden xl:flex">
-              <NavLink to="/nps">
-                <PiggyBank className="h-4 w-4" />
-                <span>NPS</span>
-              </NavLink>
-            </span>
+            <NavLink to="/retirement">
+              <Landmark className="h-4 w-4" />
+              <span className="hidden xl:inline">Retirement</span>
+            </NavLink>
             <NavLink to="/transactions">
               <ArrowLeftRight className="h-4 w-4" />
               <span className="hidden xl:inline">Transactions</span>
             </NavLink>
           </nav>
+          <Link
+            to="/settings"
+            title="Settings"
+            aria-label="Settings"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/60 bg-card/70 text-muted-foreground shadow-sm transition-all duration-200 hover:border-primary/30 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <SettingsIcon className="h-4 w-4" />
+          </Link>
           <SyncButton />
           <button
             type="button"
@@ -186,7 +177,7 @@ function Header() {
 
 function App() {
   const { pathname } = useLocation();
-  const { user, loading } = useAuth();
+  const { user, loading, setupRequired } = useAuth();
 
   useEffect(() => {
     const pageTitle =
@@ -196,13 +187,9 @@ function App() {
           ? "Assets"
           : pathname === "/retirement"
             ? "Retirement"
-            : pathname === "/pf"
-              ? "PF"
-              : pathname === "/ppf"
-                ? "PPF"
-                : pathname === "/nps"
-                  ? "NPS"
-                  : pathname === "/cash"
+            : /^\/retirement\/\d+$/.test(pathname)
+              ? "Retirement Account"
+              : pathname === "/cash"
                     ? "Cash"
                     : pathname === "/fd"
                       ? "Fixed Deposits"
@@ -210,7 +197,9 @@ function App() {
                         ? "FD Details"
                         : pathname === "/transactions"
                           ? "Transactions"
-                          : pathname === "/assets/new"
+                          : pathname === "/settings"
+                            ? "Settings"
+                            : pathname === "/assets/new"
                             ? "Add Asset"
                             : /^\/assets\/\d+$/.test(pathname)
                               ? "Asset Details"
@@ -231,6 +220,10 @@ function App() {
     );
   }
 
+  if (setupRequired) {
+    return <Setup />;
+  }
+
   if (!user) {
     return <Login />;
   }
@@ -241,8 +234,9 @@ function App() {
         <RouteProgress />
         <ScrollToTop />
         <Header />
+        <MobileNav />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-24 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-24 sm:px-6 lg:px-8 lg:pb-16">
           <ErrorBoundary>
             <Suspense fallback={<RouteLoader />}>
               <div key={pathname} className="animate-page-in">
@@ -250,6 +244,7 @@ function App() {
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/login" element={<Navigate to="/" replace />} />
                   <Route path="/transactions" element={<Transactions />} />
+                  <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/cash" element={<Cash />} />
                   <Route path="/fd" element={<FD />} />
                   <Route path="/fd/:id" element={<FDDetail />} />
@@ -259,16 +254,20 @@ function App() {
                   <Route path="/assets/:id/edit" element={<AssetFormPage />} />
                   <Route path="/retirement" element={<Retirement />} />
                   <Route
+                    path="/retirement/:id"
+                    element={<RetirementAccountPage />}
+                  />
+                  <Route
                     path="/pf"
-                    element={<RetirementAccountPage assetType="pf" />}
+                    element={<Navigate to="/retirement" replace />}
                   />
                   <Route
                     path="/ppf"
-                    element={<RetirementAccountPage assetType="ppf" />}
+                    element={<Navigate to="/retirement" replace />}
                   />
                   <Route
                     path="/nps"
-                    element={<RetirementAccountPage assetType="nps" />}
+                    element={<Navigate to="/retirement" replace />}
                   />
                 </Routes>
               </div>
@@ -277,7 +276,7 @@ function App() {
         </main>
 
         <footer className="border-t border-border/60 bg-background/40">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8 lg:pb-6">
             <p>Private &amp; self-hosted — your data never leaves your server.</p>
             <p>© {new Date().getFullYear()} WealthLedger</p>
           </div>

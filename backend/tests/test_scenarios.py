@@ -930,9 +930,10 @@ def test_every_asset_type_valuation_and_category_totals(auth_client):
         )
 
     summary = _get(auth_client, "/dashboard/summary")
-    assert summary["cash_value"] == pytest.approx(90_000.0)
+    # Backdated gold history does not debit Cash, so it adds to net worth.
+    assert summary["cash_value"] == pytest.approx(91_000.0)
     assert summary["portfolio_value"] == pytest.approx(5_000.0)
-    assert summary["net_worth"] == pytest.approx(101_000.0)
+    assert summary["net_worth"] == pytest.approx(102_000.0)
     assert summary["asset_count"] == len(asset_types)
 
     allocation = _get(auth_client, "/dashboard/allocation")
@@ -941,7 +942,7 @@ def test_every_asset_type_valuation_and_category_totals(auth_client):
     }
     assert by_category == pytest.approx(
         {
-            "cash": 91_000.0,
+            "cash": 92_000.0,
             "debt": 5000.0,
             "equity": 2000.0,
             "others": 1000.0,
@@ -951,7 +952,7 @@ def test_every_asset_type_valuation_and_category_totals(auth_client):
     )
     assert _get(auth_client, "/dashboard/trend")["points"][-1][
         "total_value"
-    ] == pytest.approx(101_000.0)
+    ] == pytest.approx(102_000.0)
     # With no market price cached, XIRR falls back to invested value: 0% gain.
     assert _get(auth_client, "/dashboard/xirr")["xirr"] == pytest.approx(0.0, abs=1e-12)
 
@@ -1269,6 +1270,30 @@ def test_legacy_database_migration_preserves_rows(tmp_path, monkeypatch):
     with legacy_engine.begin() as connection:
         connection.exec_driver_sql(
             """
+            CREATE TABLE asset (
+                id INTEGER PRIMARY KEY,
+                name VARCHAR NOT NULL,
+                asset_type VARCHAR NOT NULL,
+                category VARCHAR NOT NULL,
+                symbol VARCHAR,
+                details JSON,
+                notes VARCHAR,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL
+            )
+            """
+        )
+        connection.exec_driver_sql(
+            """
+            INSERT INTO asset
+                (id, name, asset_type, category, created_at, updated_at)
+            VALUES
+                (1, 'Legacy Asset', 'STOCK', 'EQUITY',
+                 '2018-04-01 10:00:00', '2018-04-01 10:00:00')
+            """
+        )
+        connection.exec_driver_sql(
+            """
             CREATE TABLE asset_entry (
                 id INTEGER PRIMARY KEY,
                 asset_id INTEGER NOT NULL,
@@ -1326,12 +1351,15 @@ def test_legacy_database_migration_preserves_rows(tmp_path, monkeypatch):
         ).one()[0]
         assert "uix_asset_date" not in table_sql
 
-        connection.exec_driver_sql(
-            "INSERT INTO asset "
-            "(id, name, asset_type, category, created_at, updated_at) "
-            "VALUES (1, 'Legacy Asset', 'STOCK', 'EQUITY', "
-            "'2018-04-01 10:00:00', '2018-04-01 10:00:00')"
-        )
+        asset_columns = {
+            row[1] for row in connection.exec_driver_sql("PRAGMA table_info(asset)")
+        }
+        assert "owner" in asset_columns
+        owner = connection.exec_driver_sql(
+            "SELECT owner FROM asset WHERE id = 1"
+        ).one()[0]
+        assert owner == "Owner"
+
         connection.exec_driver_sql(
             "INSERT INTO asset_entry "
             "(asset_id, date, value, units, entry_type, affects_cash, "

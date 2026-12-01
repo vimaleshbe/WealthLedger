@@ -10,6 +10,8 @@ export type AssetType =
   | "bank_balance"
   | "pf"
   | "physical_gold"
+  | "gold_jewellery"
+  | "diamond_jewellery"
   | "real_estate";
 
 export type EntryType =
@@ -30,7 +32,7 @@ export interface ScopeReturnSummary {
   period_days: number | null;
 }
 
-export type GoldPurity = "22k" | "24k";
+export type GoldPurity = "14k" | "18k" | "22k" | "24k";
 
 export interface GoldRate {
   price_per_gram: number;
@@ -59,6 +61,7 @@ export type Category =
 
 export interface Asset {
   id: number;
+  owner: string;
   name: string;
   asset_type: AssetType;
   category: Category;
@@ -86,6 +89,7 @@ export interface AssetEntry {
 }
 
 export interface AssetCreate {
+  owner?: string;
   name: string;
   asset_type: AssetType;
   symbol?: string;
@@ -113,6 +117,7 @@ export interface Transaction {
   id: number;
   asset_id: number;
   asset_name: string;
+  asset_owner: string;
   asset_type: AssetType;
   date: string;
   value: number;
@@ -136,6 +141,8 @@ export interface AssetValuation {
   price_fetched_at: string | null;
   price_unit?: string | null;
   gold_purity?: GoldPurity | null;
+  diamond_carats?: number | null;
+  diamond_value?: number | null;
 }
 
 export interface FDSummary {
@@ -178,6 +185,7 @@ export interface RetirementSummary {
 
 export interface RetirementAccount extends RetirementSummary {
   name: string;
+  owner: string;
 }
 
 export interface RetirementList {

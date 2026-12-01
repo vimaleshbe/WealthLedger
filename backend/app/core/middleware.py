@@ -13,7 +13,13 @@ from app.core.security import (
 from app.services.auth import session_store
 
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-_PUBLIC_API_PATHS = frozenset({"/api/v1/auth/login"})
+_PUBLIC_API_PATHS = frozenset(
+    {
+        "/api/v1/auth/login",
+        "/api/v1/auth/status",
+        "/api/v1/auth/setup",
+    }
+)
 _DOCS_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})
 
 _CONTENT_SECURITY_POLICY = (

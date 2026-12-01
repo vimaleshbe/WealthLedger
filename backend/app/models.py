@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, UniqueConstraint
+from sqlalchemy import Column, String, UniqueConstraint
 from sqlalchemy.dialects.sqlite import JSON
 from sqlmodel import Field, SQLModel
 
@@ -12,10 +12,50 @@ def now_utc() -> datetime:
     return datetime.now(UTC)
 
 
+class User(SQLModel, table=True):
+    __tablename__ = "user"
+
+    id: int | None = Field(default=None, primary_key=True)
+    # SQLite NOCASE makes the unique index case-insensitive, so "Admin" and
+    # "admin" cannot both be registered.
+    username: str = Field(
+        sa_column=Column(
+            String(128, collation="NOCASE"),
+            nullable=False,
+            unique=True,
+            index=True,
+        )
+    )
+    password_hash: str
+    is_active: bool = Field(default=True)
+    last_login_at: datetime | None = None
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
+
+
+class Owner(SQLModel, table=True):
+    __tablename__ = "owner"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(
+        sa_column=Column(
+            String(64, collation="NOCASE"),
+            nullable=False,
+            unique=True,
+            index=True,
+        )
+    )
+    # The first owner (lowest sort_order) is the default for new assets.
+    sort_order: int = Field(default=0, index=True)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
+
+
 class Asset(SQLModel, table=True):
     __tablename__ = "asset"
 
     id: int | None = Field(default=None, primary_key=True)
+    owner: str = Field(index=True)
     name: str = Field(index=True)
     asset_type: AssetType
     category: Category

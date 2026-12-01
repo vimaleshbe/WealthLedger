@@ -12,6 +12,7 @@ import {
   Tag,
   StickyNote,
   Hash,
+  UserRound,
   Gem,
   ArrowDownLeft,
   ArrowUpRight,
@@ -40,6 +41,8 @@ import {
   getAssetTypeLabel,
   getCategoryForAssetType,
   isFdAssetType,
+  isGoldAssetType,
+  isRetirementAssetType,
 } from "../lib/assetTypes";
 import { categoryBadgeClass, formatCategory } from "../lib/categories";
 import {
@@ -57,10 +60,15 @@ import {
 } from "../lib/utils";
 import type { AssetEntry, EntryCreate, EntryType } from "../types";
 
-export default function AssetView() {
+export default function AssetView({
+  assetId: providedAssetId,
+}: {
+  assetId?: number;
+} = {}) {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
-  const assetId = id ? parseInt(id, 10) : undefined;
+  const assetId =
+    providedAssetId ?? (id ? parseInt(id, 10) : undefined);
   const { success, error: showError } = useToast();
 
   const {
@@ -78,7 +86,7 @@ export default function AssetView() {
   const depositCash = useDepositCash();
   const withdrawCash = useWithdrawCash();
   const isCash = asset?.asset_type === "cash";
-  const isGold = asset?.asset_type === "physical_gold";
+  const isGold = isGoldAssetType(asset?.asset_type ?? "");
   const goldPurity = normalizeGoldPurity(
     asset?.gold_purity ?? asset?.details?.purity,
   );
@@ -177,14 +185,8 @@ export default function AssetView() {
     return <ErrorState onRetry={refetchAsset} />;
   }
 
-  if (asset.asset_type === "pf") {
-    return <Navigate to="/pf" replace />;
-  }
-  if (asset.asset_type === "ppf") {
-    return <Navigate to="/ppf" replace />;
-  }
-  if (asset.asset_type === "nps") {
-    return <Navigate to="/nps" replace />;
+  if (isRetirementAssetType(asset.asset_type)) {
+    return <Navigate to={`/retirement/${asset.id}`} replace />;
   }
   if (isFdAssetType(asset.asset_type)) {
     return <Navigate to={`/fd/${asset.id}`} replace />;
@@ -375,7 +377,9 @@ export default function AssetView() {
                 </p>
                 {isGold && (
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Gold value only
+                    {(valuation?.diamond_value ?? 0) > 0
+                      ? "Gold + diamond"
+                      : "Gold value only"}
                   </p>
                 )}
               </div>
@@ -393,6 +397,12 @@ export default function AssetView() {
                     </>
                   )}
                 </p>
+                {isGold && (valuation?.diamond_carats ?? 0) > 0 && (
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    + {formatNumber(valuation?.diamond_carats ?? 0, 3)} ct
+                    diamond
+                  </p>
+                )}
               </div>
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -443,6 +453,20 @@ export default function AssetView() {
                   </dt>
                   <dd className="mt-0.5 font-medium">
                     {getAssetTypeLabel(asset.asset_type)}
+                  </dd>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <UserRound className="h-4 w-4" />
+                </span>
+                <div>
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Owner
+                  </dt>
+                  <dd className="mt-0.5 font-medium capitalize">
+                    {asset.owner}
                   </dd>
                 </div>
               </div>
@@ -716,6 +740,9 @@ export default function AssetView() {
                           {formatDate(entry.date)}
                           {!isCash &&
                             ` · ${formatNumber(entry.units, 3)}${isGold ? " g" : " units"}`}
+                          {goldEntry?.store_name
+                            ? ` · ${goldEntry.store_name}`
+                            : ""}
                           {entry.notes ? ` · ${entry.notes}` : ""}
                         </p>
                         {goldEntry?.gold_price_per_gram != null && (
@@ -726,6 +753,22 @@ export default function AssetView() {
                             {entry.entry_type === "buy" &&
                               goldEntry.wastage_amount != null &&
                               ` · wastage ${formatCurrency(goldEntry.wastage_amount)}`}
+                            {entry.entry_type === "buy" &&
+                              goldEntry.making_charge != null &&
+                              ` · making ${formatCurrency(goldEntry.making_charge)}`}
+                            {entry.entry_type === "buy" &&
+                              goldEntry.diamond_carats != null &&
+                              ` · ${formatNumber(goldEntry.diamond_carats, 3)} ct diamond`}
+                            {entry.entry_type === "buy" &&
+                              goldEntry.diamond_value != null &&
+                              ` · diamond ${formatCurrency(goldEntry.diamond_value)}`}
+                            {entry.entry_type === "buy" &&
+                              goldEntry.setting_charge != null &&
+                              ` · setting ${formatCurrency(goldEntry.setting_charge)}`}
+                            {entry.entry_type === "buy" &&
+                              goldEntry.discount != null &&
+                              goldEntry.discount > 0 &&
+                              ` · discount ${formatCurrency(goldEntry.discount)}`}
                             {entry.entry_type === "buy" &&
                               goldEntry.gst_amount != null &&
                               ` · GST ${formatCurrency(goldEntry.gst_amount)}`}

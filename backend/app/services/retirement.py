@@ -22,6 +22,7 @@ from app.core.asset_types import (
 )
 from app.core.entry_types import EntryType
 from app.models import Asset, AssetEntry
+from app.services.owners import list_owners
 
 PPF_TENURE_YEARS = 15
 
@@ -216,31 +217,41 @@ def ensure_retirement_accounts(session: Session) -> list[Asset]:
         .where(Asset.asset_type.in_(tuple(RETIREMENT_ASSET_TYPES)))
         .order_by(Asset.id)
     ).all()
-    existing_types = {account.asset_type for account in accounts}
+    existing = {(account.owner, account.asset_type) for account in accounts}
     changed = False
 
-    for asset_type in (AssetType.PF, AssetType.PPF, AssetType.NPS):
-        if asset_type in existing_types:
-            continue
-        session.add(
-            Asset(
-                name=RETIREMENT_NAMES[asset_type],
-                asset_type=asset_type,
-                category=get_category(asset_type),
-                notes=RETIREMENT_NOTES[asset_type],
+    owners = list_owners(session)
+    for owner in owners:
+        for asset_type in (AssetType.PF, AssetType.PPF, AssetType.NPS):
+            if (owner.name, asset_type) in existing:
+                continue
+            session.add(
+                Asset(
+                    owner=owner.name,
+                    name=RETIREMENT_NAMES[asset_type],
+                    asset_type=asset_type,
+                    category=get_category(asset_type),
+                    notes=RETIREMENT_NOTES[asset_type],
+                )
             )
-        )
-        changed = True
+            changed = True
 
     if changed:
         session.commit()
 
-    return list(
+    accounts = list(
         session.exec(
-            select(Asset)
-            .where(Asset.asset_type.in_(tuple(RETIREMENT_ASSET_TYPES)))
-            .order_by(Asset.id)
+            select(Asset).where(Asset.asset_type.in_(tuple(RETIREMENT_ASSET_TYPES)))
         ).all()
+    )
+    owner_order = {owner.name: index for index, owner in enumerate(owners)}
+    return sorted(
+        accounts,
+        key=lambda account: (
+            owner_order.get(account.owner, len(owner_order)),
+            account.asset_type.value,
+            account.id or 0,
+        ),
     )
 
 

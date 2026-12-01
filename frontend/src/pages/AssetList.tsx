@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, SlidersHorizontal, Wallet, X } from "lucide-react";
+import {
+  Plus,
+  Search,
+  SlidersHorizontal,
+  UserRound,
+  Wallet,
+  X,
+} from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Select } from "../components/ui/select";
@@ -11,23 +18,48 @@ import AssetCard from "../components/AssetCard";
 import AssetForm from "../components/AssetForm";
 import { AssetGridSkeleton } from "../components/PageSkeletons";
 import { useAssets, useCreateAsset, useDeleteAsset } from "../api/assets";
+import { useOwners } from "../api/owners";
 import { useToast } from "../components/ui/toast";
 import {
-  SELECTABLE_ASSET_TYPES,
   isFdAssetType,
+  isGoldAssetType,
   isRetirementAssetType,
 } from "../lib/assetTypes";
-import type { Asset, AssetCreate, AssetType } from "../types";
+import type { Asset, AssetCreate } from "../types";
+
+type AssetFilter = "all" | "stock" | "mutual_fund" | "real_estate" | "gold";
+
+const ASSET_FILTERS: { value: AssetFilter; label: string }[] = [
+  { value: "all", label: "All types" },
+  { value: "stock", label: "Stock" },
+  { value: "mutual_fund", label: "Mutual Fund" },
+  { value: "real_estate", label: "Real Estate" },
+  { value: "gold", label: "Gold" },
+];
+
+function matchesAssetFilter(asset: Asset, filter: AssetFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "gold") return isGoldAssetType(asset.asset_type);
+  if (filter === "mutual_fund") {
+    return ["mutual_fund", "liquid_fund", "arbitrage_fund"].includes(
+      asset.asset_type,
+    );
+  }
+  return asset.asset_type === filter;
+}
 
 export default function AssetList() {
   const { data: assets, isLoading, error, refetch } = useAssets(false);
+  const { data: ownersData } = useOwners();
   const createAsset = useCreateAsset();
   const deleteAsset = useDeleteAsset();
   const { success, error: showError } = useToast();
 
+  const owners = (ownersData?.owners ?? []).map((owner) => owner.name);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"all" | AssetType>("all");
+  const [typeFilter, setTypeFilter] = useState<AssetFilter>("all");
+  const [ownerFilter, setOwnerFilter] = useState<string>("all");
   const [deleteTarget, setDeleteTarget] = useState<Asset | null>(null);
 
   const holdings = useMemo(
@@ -44,17 +76,22 @@ export default function AssetList() {
   const filteredAssets = useMemo(() => {
     const q = query.trim().toLowerCase();
     return holdings.filter((asset) => {
-      const matchesType =
-        typeFilter === "all" || asset.asset_type === typeFilter;
+      const matchesType = matchesAssetFilter(asset, typeFilter);
+      const matchesOwner =
+        ownerFilter === "all" || asset.owner === ownerFilter;
       const matchesQuery =
         !q ||
         asset.name.toLowerCase().includes(q) ||
-        (asset.symbol ?? "").toLowerCase().includes(q);
-      return matchesType && matchesQuery;
+        (asset.symbol ?? "").toLowerCase().includes(q) ||
+        asset.owner.toLowerCase().includes(q);
+      return matchesType && matchesOwner && matchesQuery;
     });
-  }, [holdings, query, typeFilter]);
+  }, [holdings, query, typeFilter, ownerFilter]);
 
-  const hasFilters = query.trim().length > 0 || typeFilter !== "all";
+  const hasFilters =
+    query.trim().length > 0 ||
+    typeFilter !== "all" ||
+    ownerFilter !== "all";
 
   const handleSubmit = (data: AssetCreate) => {
     createAsset.mutate(data, {
@@ -143,25 +180,42 @@ export default function AssetList() {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative w-full sm:w-52">
                 <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Select
                   value={typeFilter}
                   onChange={(event) =>
-                    setTypeFilter(event.target.value as "all" | AssetType)
+                    setTypeFilter(event.target.value as AssetFilter)
                   }
                   className="pl-9"
                   aria-label="Filter by asset type"
                 >
-                  <option value="all">All types</option>
-                  {SELECTABLE_ASSET_TYPES.map((type) => (
-                    <option key={type.value} value={type.value}>
-                      {type.label}
+                  {ASSET_FILTERS.map((filter) => (
+                    <option key={filter.value} value={filter.value}>
+                      {filter.label}
                     </option>
                   ))}
                 </Select>
               </div>
+              {owners.length > 1 && (
+                <div className="relative w-full sm:w-40">
+                  <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Select
+                    value={ownerFilter}
+                    onChange={(event) => setOwnerFilter(event.target.value)}
+                    className="pl-9 capitalize"
+                    aria-label="Filter by owner"
+                  >
+                    <option value="all">All owners</option>
+                    {owners.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
             </div>
           </div>
 
@@ -179,6 +233,7 @@ export default function AssetList() {
                   onClick={() => {
                     setQuery("");
                     setTypeFilter("all");
+                    setOwnerFilter("all");
                   }}
                 >
                   Clear filters
@@ -207,7 +262,7 @@ export default function AssetList() {
 
       <Button
         size="lg"
-        className="fixed bottom-6 right-6 z-40 h-14 w-14 rounded-full p-0 shadow-xl shadow-primary/30 sm:hidden"
+        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-40 h-14 w-14 rounded-full p-0 shadow-xl shadow-primary/30 sm:hidden"
         onClick={() => setIsModalOpen(true)}
         aria-label="Add asset"
       >

@@ -166,7 +166,8 @@ def test_allocation_groups_debt_gold_and_others(auth_client):
     assert by_category["debt"] == 10000
     assert by_category["gold"] == 5000
     assert by_category["others"] == 5000
-    assert by_category["cash"] == 30000
+    # The backdated gold purchase is history, so it does not debit Cash.
+    assert by_category["cash"] == 35000
 
 
 def test_edit_and_delete_sale_recalculates_cash_and_cost_basis(auth_client):
@@ -309,6 +310,24 @@ def test_xirr_history_backfills_past_days(auth_client, monkeypatch):
     monkeypatch.setattr(
         "app.services.xirr_history.fetch_price_history", lambda *args: {}
     )
+
+    auth_client.post(
+        "/api/v1/cash/deposit",
+        json={"date": "2025-12-01", "value": 10000},
+    )
+    created = auth_client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Backfill Stock",
+            "asset_type": "stock",
+            "symbol": "BACKFILL.NS",
+            "initial_date": "2026-01-05",
+            "initial_value": 1000,
+            "initial_units": 10,
+        },
+    )
+    assert created.status_code == 201, created.text
+
     with Session(engine) as session:
         added = backfill_xirr_history(session)
     assert added > 0

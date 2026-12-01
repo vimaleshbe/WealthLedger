@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from app.api.entries import _upsert_entry
-from app.core.asset_types import AssetType, get_category
+from app.core.asset_types import AssetType, get_category, is_gold_asset_type
 from app.core.entry_types import EntryType
 from app.core.gold import purity_from_asset
+from app.core.validators import is_live_cash_date
 from app.db import get_session
 from app.models import Asset, AssetEntry
 from app.schemas import (
@@ -22,6 +23,8 @@ from app.services.cash import (
     is_closed_asset,
     validate_cash_balance,
 )
+from app.services.gold import get_diamond_holdings
+from app.services.owners import get_default_owner, get_owner_by_name
 from app.services.retirement import get_retirement_summary, is_retirement_asset
 from app.services.snapshots import recalculate_snapshots
 from app.services.valuation import (
@@ -33,11 +36,36 @@ from app.services.valuation import (
 router = APIRouter(prefix="/assets", tags=["assets"])
 
 
+def _resolve_owner(session: Session, requested: str | None) -> str:
+    """Return a valid DB-backed owner name, falling back to the default."""
+    if requested:
+        owner = get_owner_by_name(session, requested)
+        if owner is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown owner: {requested}.",
+            )
+        return owner.name
+
+    default = get_default_owner(session)
+    if default is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Create an owner before adding assets.",
+        )
+    return default
+
+
 @router.get("", response_model=list[AssetRead])
 def list_assets(
-    include_closed: bool = True, session: Session = Depends(get_session)
+    include_closed: bool = True,
+    owner: str | None = None,
+    session: Session = Depends(get_session),
 ) -> list[Asset]:
-    assets = session.exec(select(Asset)).all()
+    query = select(Asset)
+    if owner:
+        query = query.where(Asset.owner == owner)
+    assets = session.exec(query).all()
     if include_closed:
         return assets
     return [asset for asset in assets if not is_closed_asset(session, asset)]
@@ -52,10 +80,11 @@ def create_asset(data: AssetCreate, session: Session = Depends(get_session)) -> 
         )
 
     asset = Asset(
+        owner=_resolve_owner(session, data.owner),
         name=data.name,
         asset_type=data.asset_type,
         category=get_category(data.asset_type),
-        symbol=None if data.asset_type == AssetType.PHYSICAL_GOLD else data.symbol,
+        symbol=None if is_gold_asset_type(data.asset_type) else data.symbol,
         details=data.details,
         notes=data.notes,
     )
@@ -71,7 +100,10 @@ def create_asset(data: AssetCreate, session: Session = Depends(get_session)) -> 
                 value=data.initial_value,
                 units=data.initial_units,
                 entry_type=EntryType.BUY,
-                affects_cash=True,
+                affects_cash=(
+                    not is_gold_asset_type(data.asset_type)
+                    or is_live_cash_date(data.initial_date)
+                ),
                 cash_value=data.initial_cash_value,
                 details=data.initial_entry_details,
             ),
@@ -149,6 +181,11 @@ def get_asset_valuation(
     change_percent = (
         round((change / invested_value) * 100, 2) if invested_value else 0.0
     )
+    diamond = (
+        get_diamond_holdings(session, asset.id)
+        if is_gold_asset_type(asset.asset_type)
+        else None
+    )
 
     return AssetValuation(
         asset_id=asset.id,
@@ -163,9 +200,11 @@ def get_asset_valuation(
         price_unit=get_price_unit(asset),
         gold_purity=(
             purity_from_asset(asset).value
-            if asset.asset_type == AssetType.PHYSICAL_GOLD
+            if is_gold_asset_type(asset.asset_type)
             else None
         ),
+        diamond_carats=diamond.carats if diamond else None,
+        diamond_value=diamond.value if diamond else None,
     )
 
 
@@ -181,10 +220,11 @@ def update_asset(
             status_code=400,
             detail="Cash is managed automatically and cannot be edited as an asset.",
         )
+    asset.owner = _resolve_owner(session, data.owner) if data.owner else asset.owner
     asset.name = data.name
     asset.asset_type = data.asset_type
     asset.category = get_category(data.asset_type)
-    asset.symbol = None if data.asset_type == AssetType.PHYSICAL_GOLD else data.symbol
+    asset.symbol = None if is_gold_asset_type(data.asset_type) else data.symbol
     asset.details = data.details
     asset.notes = data.notes
     session.add(asset)

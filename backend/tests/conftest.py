@@ -3,26 +3,24 @@ import shutil
 import tempfile
 from pathlib import Path
 
-# Configure an isolated throwaway database and deterministic credentials
-# before the app (and its settings) are imported by test modules.
+# Configure an isolated throwaway database before the app (and its settings)
+# is imported by test modules. Credentials live in the DB now, so only session
+# settings come from the environment.
 _TEST_DIR = Path(tempfile.mkdtemp(prefix="portfolio-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_TEST_DIR / 'test.db').as_posix()}"
 os.environ["ENVIRONMENT"] = "test"
-os.environ["AUTH_USERNAME"] = "testuser"
-os.environ["AUTH_PASSWORD"] = "test-password-123"
 os.environ["AUTH_SESSION_TTL_MINUTES"] = "60"
 os.environ["AUTH_SESSION_IDLE_MINUTES"] = "30"
 os.environ["AUTH_COOKIE_SECURE"] = "false"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlmodel import Session, SQLModel  # noqa: E402
 
 from app.db import engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.auth import login_rate_limiter, session_store  # noqa: E402
-
-TEST_USERNAME = os.environ["AUTH_USERNAME"]
-TEST_PASSWORD = os.environ["AUTH_PASSWORD"]
+from tests.helpers import TEST_PASSWORD, TEST_USERNAME, seed_auth  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -34,9 +32,26 @@ def reset_auth_state():
     login_rate_limiter.reset("testclient")
 
 
+def _clear_database() -> None:
+    with Session(engine) as session:
+        for table in reversed(SQLModel.metadata.sorted_tables):
+            session.exec(table.delete())
+        session.commit()
+
+
 @pytest.fixture()
 def client():
     with TestClient(app) as test_client:
+        _clear_database()
+        seed_auth()
+        yield test_client
+
+
+@pytest.fixture()
+def empty_client():
+    """A client whose database has no user or owners, for setup-flow tests."""
+    with TestClient(app) as test_client:
+        _clear_database()
         yield test_client
 
 
@@ -54,21 +69,14 @@ def auth_client(client):
 @pytest.fixture()
 def clean_database(auth_client):
     """Empty every table in the isolated test database before a test."""
-    from sqlmodel import Session, SQLModel
-
-    from app.db import engine
-
     url = str(engine.url)
     if "portfolio-tests-" not in url:
         raise RuntimeError(
             f"Refusing to clean a database outside the pytest temp directory: {url}"
         )
 
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as session:
-        for table in reversed(SQLModel.metadata.sorted_tables):
-            session.exec(table.delete())
-        session.commit()
+    _clear_database()
+    seed_auth()
     return auth_client
 
 

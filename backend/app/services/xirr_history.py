@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, select
 
-from app.core.asset_types import AssetType
+from app.core.asset_types import is_gold_asset_type
 from app.models import Asset, AssetEntry, MarketDataCache, XirrSnapshot
 from app.services.market_data import FetchError, fetch_price_history
 from app.services.xirr import get_portfolio_xirr
@@ -105,7 +105,15 @@ def backfill_xirr_history(session: Session, today: date | None = None) -> int:
         end = today or date.today()
         assets = session.exec(
             select(Asset).where(
-                Asset.asset_type.in_(["stock", "mutual_fund", "physical_gold"])
+                Asset.asset_type.in_(
+                    [
+                        "stock",
+                        "mutual_fund",
+                        "physical_gold",
+                        "gold_jewellery",
+                        "diamond_jewellery",
+                    ]
+                )
             )
         ).all()
         asset_ids = [asset.id for asset in assets if asset.id is not None]
@@ -134,7 +142,7 @@ def backfill_xirr_history(session: Session, today: date | None = None) -> int:
         price_data = {
             asset.id: _load_prices(session, asset, start, end)
             for asset in assets
-            if asset.id is not None and asset.asset_type != AssetType.PHYSICAL_GOLD
+            if asset.id is not None and not is_gold_asset_type(asset.asset_type)
         }
 
         # Compute every value before adding rows. Adding rows inside the loop
@@ -145,7 +153,7 @@ def backfill_xirr_history(session: Session, today: date | None = None) -> int:
         for day in missing:
             overrides: dict[int, float] = {}
             for asset in assets:
-                if asset.id is None or asset.asset_type == AssetType.PHYSICAL_GOLD:
+                if asset.id is None or is_gold_asset_type(asset.asset_type):
                     continue
                 prices, days, fallback = price_data[asset.id]
                 price = _price_on_or_before(prices, days, day.isoformat(), fallback)

@@ -25,6 +25,7 @@ frontend/dist/
 # Local data / backups — never commit portfolio data
 backend/data/*
 !backend/data/.gitkeep
+backend/data-try*/
 backend/portfolio_backup.json
 *.db
 *.sqlite

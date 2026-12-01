@@ -4,7 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
-import { getAssetTypeLabel, getCategoryForAssetType } from "../lib/assetTypes";
+import {
+  getAssetTypeLabel,
+  getCategoryForAssetType,
+  isGoldAssetType,
+} from "../lib/assetTypes";
 import { categoryBadgeClass } from "../lib/categories";
 import { goldPurityLabel, normalizeGoldPurity } from "../lib/gold";
 import { useAssetValuation } from "../api/assets";
@@ -23,7 +27,7 @@ export default function AssetCard({ asset, onDelete }: AssetCardProps) {
   const changePercent = valuation?.change_percent ?? 0;
   const isPositive = change >= 0;
   const category = getCategoryForAssetType(asset.asset_type);
-  const isGold = asset.asset_type === "physical_gold";
+  const isGold = isGoldAssetType(asset.asset_type);
   const goldPurity = normalizeGoldPurity(
     asset.gold_purity ?? asset.details?.purity,
   );
@@ -38,7 +42,10 @@ export default function AssetCard({ asset, onDelete }: AssetCardProps) {
             </CardTitle>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Badge className={categoryBadgeClass(category)}>
-                {getAssetTypeLabel(asset.asset_type)}
+                {isGold ? "Gold" : getAssetTypeLabel(asset.asset_type)}
+              </Badge>
+              <Badge variant="outline" className="capitalize">
+                {asset.owner}
               </Badge>
               {isGold ? (
                 <span className="text-xs font-medium text-muted-foreground">

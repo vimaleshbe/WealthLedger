@@ -42,6 +42,7 @@ COPY --from=backend-builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
 
 COPY backend/app ./app
+COPY LICENSE ./LICENSE
 COPY --from=frontend-builder /app/dist ./app/static
 
 RUN useradd -m appuser \

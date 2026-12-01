@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
-from app.core.asset_types import AssetType
+from app.core.asset_types import AssetType, is_gold_asset_type
 from app.core.config import settings
 from app.core.entry_types import EntryType
 from app.core.gold import purity_from_asset
@@ -111,7 +111,7 @@ def _upsert_entry(
                 value if (data.affects_cash or is_ppf) and not is_pf else None
             )
 
-    if asset.asset_type == AssetType.PHYSICAL_GOLD and not is_cash_asset(asset):
+    if is_gold_asset_type(asset.asset_type) and not is_cash_asset(asset):
         purity = purity_from_asset(asset).value
         entry_details = entry_details or {}
         entry_details.setdefault("purity", purity)
@@ -123,9 +123,9 @@ def _upsert_entry(
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             if breakdown:
                 # The purchase value used by the portfolio is the gold value
-                # only. Wastage and GST are paid from cash and recorded for
-                # transparency.
-                value = breakdown.gold_value
+                # plus any diamond value. Wastage, making/setting charges and
+                # GST are paid from cash and recorded for transparency.
+                value = breakdown.asset_value
                 cash_value_override = breakdown.total_paid
                 entry_details = breakdown.as_entry_details()
                 entry_details["purity"] = purity

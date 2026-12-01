@@ -1,72 +1,178 @@
+<div align="center">
+
 # WealthLedger
 
-**Indian Portfolio Tracker**
+### Your whole net worth. One private dashboard.
 
-WealthLedger is a simple, private, self-hosted way to keep track of your
-investments in one place.
+**A self-hosted Indian portfolio tracker** for stocks, mutual funds, fixed deposits, gold, real estate, cash, PF, PPF and NPS — with XIRR, CAGR, allocation, and net-worth history.
 
-Track stocks, mutual funds, fixed deposits, liquid and arbitrage funds, NPS,
-PPF, PF, cash, bank balances, physical gold, and real estate. See your total
-portfolio, net worth, cash balance, allocation, XIRR, and full entry history —
-without sending your financial data to a third-party service.
+FastAPI · React · TypeScript · SQLite · Docker
 
-Everything runs on your own machine in a single Docker container.
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)](https://sqlite.org/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Release](https://img.shields.io/badge/release-v1.0.0-6366f1)](CHANGELOG.md)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
+[![Commercial license](https://img.shields.io/badge/commercial%20license-available-7c3aed)](COMMERCIAL-LICENSING.md)
 
-## What you can do
+**[Features](#features)** · **[Screenshots](#screenshots)** · **[Quick start](#quick-start)** · **[Documentation](#documentation)** · **[Architecture](#architecture)** · **[License](#license)**
 
-- Track stocks, mutual funds, fixed deposits, liquid/arbitrage funds, NPS, PPF, PF, cash, bank balances, gold, and real estate
-- Add cash first, then use it to buy assets; sales are credited back to cash
-- Add dated entries for each investment and keep the full history
-- Search stocks and mutual funds by name or symbol
-- Sync the latest prices and NAVs automatically or with one click
-- View allocation and portfolio trend charts
-- See portfolio, equity, and gold returns as CAGR (after one year) or absolute return, plus XIRR
-- Browse all transactions in one place
-- Sign in with your own username and password
+</div>
 
-## Getting started
+<p align="center">
+  <img src="docs/images/dashboard.jpeg" alt="WealthLedger dashboard showing net worth, returns, allocation and XIRR trend" width="100%" />
+</p>
 
-You only need [Docker](https://www.docker.com/get-started/) installed
-(Docker Desktop on Windows and macOS) and a terminal.
+> Your financial life is private. WealthLedger keeps it that way — one container, one SQLite file, no third-party account.
 
-### 1. Get the project
+## Why WealthLedger?
 
-Clone the repository or download it as a ZIP, then open a terminal in the
-project folder.
+Most portfolio trackers ask you to hand your holdings to a cloud service. Spreadsheets are private but brittle. WealthLedger is the middle ground: a real product you own and run yourself.
 
-### 2. Create your login
+| | Spreadsheet | Cloud tracker | **WealthLedger** |
+| --- | --- | --- | --- |
+| Your data stays on your machine | ✅ | ❌ | ✅ |
+| Indian asset classes (FD, PPF, NPS, gold, property) | DIY | partial | ✅ |
+| Cash-first ledger | manual | ❌ | ✅ |
+| XIRR + CAGR + scoped returns | DIY | partial | ✅ |
+| Gold invoice modelling | ❌ | ❌ | ✅ |
+| One-command self-hosting | ❌ | ❌ | ✅ |
+| No cloud account, no subscription, no telemetry | ✅ | ❌ | ✅ |
 
-Copy the example environment file:
+Screenshots in this README use a **fictional demo portfolio**. No real financial data is included.
+
+## Features
+
+### Everything in one net-worth view
+
+- **Net worth, total portfolio, cash, and retirement** in one dashboard.
+- **Portfolio, equity, and gold scopes** for returns.
+- **XIRR** (money-weighted) and **CAGR** for holdings older than one year; absolute return for newer holdings.
+- **Allocation** by category, asset type, and individual asset.
+- **Net-worth trend** and **daily XIRR history** charts.
+
+### Indian asset classes, properly modelled
+
+- Stocks and mutual funds, including liquid and arbitrage funds.
+- Fixed deposits with principal, tenure, interest rate, maturity value, and interest credits.
+- PF, PPF, and NPS accounts, grouped by owner.
+- Physical gold, gold jewellery, and diamond jewellery with invoice-level detail.
+- Real estate, bank balances, and managed cash.
+- NPS is valued like a mutual fund: units × latest NAV.
+
+### Cash-first ledger
+
+- Add cash first, then buy assets from it.
+- Purchases debit cash; sales credit proceeds back automatically.
+- Backdated gold purchases are treated as history and do not move today's cash.
+- Negative cash balances are rejected, so the ledger cannot quietly go wrong.
+- Moving-average cost basis is recalculated after every buy or sell.
+
+### Gold the way jewellers bill it
+
+- 14K, 18K, 22K, and 24K purity.
+- Gold rate or direct gold value.
+- Wastage as percentage, grams, or flat amount.
+- Making charge flat or per gram.
+- Multiple diamond/stone lines by carat rate or direct value.
+- Setting charge, discount, GST as percentage or amount, and a total-paid override.
+- Live 22K/24K board rates, cached for 12 hours, with manual invoice rates still supported.
+
+### Owners without separate logins
+
+- One secure login for the household.
+- Owner labels group assets and retirement accounts.
+- Add, rename, or remove owners from **Settings**.
+- Renaming an owner updates every asset that uses it.
+
+### Private by design
+
+- Single Docker container, no external database service.
+- SQLite database at `backend/data/app.db`.
+- First-run account creation from the UI; credentials are not stored in `.env`.
+- Passwords hashed with `scrypt`.
+- No analytics, no tracking, no telemetry.
+
+## How the numbers fit together
+
+| Metric | What it includes |
+| --- | --- |
+| **Net worth** | Every asset plus cash, including retirement balances, gold, and real estate |
+| **Total portfolio** | Stocks, mutual funds, fixed deposits, liquid funds, and arbitrage funds |
+| **Retirement** | PF, PPF, and NPS balances; included in net worth, excluded from total portfolio and XIRR |
+| **Portfolio XIRR** | Stocks, mutual funds, and gold; retirement accounts are excluded |
+| **CAGR / absolute return** | Portfolio, equity, and gold scopes; annualized only after one year |
+
+This separation is deliberate: a house, emergency cash, and a PPF balance should count in net worth, but they should not distort the return on your market portfolio.
+
+## Screenshots
+
+### First launch and sign in
+
+| Create your account | Sign in |
+| --- | --- |
+| ![Create account](docs/images/setup.jpeg) | ![Sign in](docs/images/login.jpeg) |
+
+### Dashboard and holdings
+
+| Dashboard | Assets |
+| --- | --- |
+| ![Dashboard](docs/images/dashboard.jpeg) | ![Assets](docs/images/assets.jpeg) |
+
+| Asset detail | Cash ledger |
+| --- | --- |
+| ![Asset detail](docs/images/asset-detail.jpeg) | ![Cash](docs/images/cash.jpeg) |
+
+### Fixed deposits, retirement, and activity
+
+| Fixed deposits | Retirement |
+| --- | --- |
+| ![Fixed deposits](docs/images/fd.jpeg) | ![Retirement](docs/images/retirement.jpeg) |
+
+| Transactions | Settings and owners |
+| --- | --- |
+| ![Transactions](docs/images/transactions.jpeg) | ![Settings](docs/images/settings.jpeg) |
+
+## Supported assets
+
+| Asset class | What WealthLedger tracks |
+| --- | --- |
+| **Stocks** | Units, buy/sell history, moving-average cost, latest price |
+| **Mutual funds** | Units, NAV, buy/sell history, cost basis |
+| **Liquid / arbitrage funds** | Same mutual-fund model, debt allocation |
+| **Fixed deposits** | Principal, start date, tenure, rate, interest credits, maturity value |
+| **PF** | Employee, employer, pension and interest components |
+| **PPF** | Contributions, yearly interest, withdrawals, 15-year maturity |
+| **NPS** | Units, NAV, contributions, redemptions, current value |
+| **Physical gold** | Grams, purity, invoice breakdown, live board rate |
+| **Gold jewellery** | Same as physical gold, with jewellery invoice costs |
+| **Diamond jewellery** | Gold plus diamond/stone lines, setting charge, GST |
+| **Real estate** | Purchase price, registration, broker charges, current value |
+| **Bank balance** | Balance accounts included in net worth |
+| **Cash** | Managed ledger for deposits, withdrawals, buys, and sales |
+
+## Quick start
+
+You need [Docker](https://www.docker.com/get-started/) with Compose (Docker Desktop on Windows and macOS).
 
 ```bash
-# macOS / Linux
-cp .env.example .env
+git clone <your-fork-url> wealthledger
+cd wealthledger
 
-# Windows PowerShell
-Copy-Item .env.example .env
-```
-
-Open `.env` and choose your own username and password:
-
-```env
-AUTH_USERNAME=your-username
-AUTH_PASSWORD=choose-a-strong-password
-```
-
-> Keep `.env` private. It is already excluded from Git, so your password will
-> not be published with the repository.
-
-### 3. Start the app
-
-```bash
 docker compose up --build -d
 ```
 
-The first build may take a few minutes. When it finishes, open:
+Open **http://localhost:8000**.
 
-**http://localhost:8000**
+On first launch the app asks you to create:
 
-Sign in with the username and password you set in `.env`.
+1. a username and password,
+2. the first owner label (for example, your name).
+
+The setup screen is available only until the first account exists. After that it is permanently disabled. No credentials live in `.env`.
 
 To stop the app:
 
@@ -74,183 +180,239 @@ To stop the app:
 docker compose down
 ```
 
-Your data remains in `backend/data/app.db` between restarts and rebuilds.
+Your data stays in `backend/data/app.db` between restarts and rebuilds.
 
-## Everyday use
-
-- **Dashboard** — total portfolio, net worth, cash balance, CAGR and XIRR tiles
-  for the portfolio, equity, and gold scopes, plus allocation and trend charts.
-- **Assets** — add or edit stocks, mutual funds, liquid and arbitrage funds,
-  bank balances, gold, real estate, and more.
-- **Cash** — add or withdraw money. Purchases are paid from cash and sale
-  proceeds return to it automatically.
-- **Fixed Deposits** — a dedicated page for multiple FDs, each with its own
-  principal, tenure, interest rate and interest credits.
-- **Retirement** — PF and PPF balances, plus market-linked NPS units/NAV, each
-  with its own page.
-- **Asset details** — buy, sell, and review the full transaction history.
-- **Transactions** — a single list of all entries, newest first.
-- **Sync** — refresh market prices, mutual fund NAVs, and gold rates from the header.
-
-### Physical gold
-
-Each physical gold asset has a purity: **22K** or **24K**. When you record a
-purchase, enter the weight in grams, the gold rate per gram, wastage %, and
-GST %. The app shows the full invoice breakdown.
-
-Only the gold value (rate × grams) is used for the portfolio. Wastage and GST
-are recorded as buying costs and are paid from cash; they never inflate the
-asset's invested or current value. XIRR uses the actual invoice total as the
-purchase outflow and the latest rate × grams as the current value.
-
-Live 22K and 24K rates are fetched from Joyalukkas' public gold-rate endpoint
-(the same board rate shown for Tamil Nadu) and cached for 12 hours. The live
-rate is used for today's purchase and for gold's current value in XIRR. For a
-past purchase, enter the rate printed on the invoice. Rates are refreshed by
-the header **Sync** button and the daily scheduler. If the provider is
-unavailable, the last cached rate is kept and you can always enter the invoice
-rate manually.
-
-### Fixed deposits
-
-Fixed deposits have their own page and are no longer managed from the Assets
-tab. Add as many FDs as you need; each keeps its own principal, start date,
-tenure and annual interest rate. The page shows the maturity date and a
-projected maturity value using annual compounding.
-
-- Principal is paid from Cash when the FD is created.
-- Add Interest records each interest credit and grows the FD balance.
-- Withdraw reduces the FD balance and credits Cash.
-- FDs count in **Total Portfolio**, net worth and portfolio returns.
-
-### Retirement accounts (PF, PPF, NPS)
-
-PF, PPF and NPS each have their own page in the header. They are not part of
-the Assets tab.
-
-- **PF** — record contributions with the employee, employer and pension
-  amounts from your EPFO passbook.
-- **PPF** — a 15-year account. Add money from Cash, record the yearly interest
-  on 31 March, and withdraw back to Cash. The first contribution sets the
-  maturity date.
-- **NPS** — tracked like a mutual fund: invest and redeem units at NAV, with
-  current value = units × latest NAV.
-- All three support withdrawals. PF and PPF also support interest credits.
-
-Retirement accounts count in **net worth**, but are excluded from **Total
-Portfolio** and **XIRR**. There is no PF-wage auto-calculation, VPF field or
-passbook reconciliation.
-
-PF entries do not change the Cash balance. PPF entries always move money
-through Cash: adding money debits Cash and withdrawing credits it
-automatically. NPS investments and redemptions can optionally move Cash. If a
-PF withdrawal reaches your tracked bank/cash balance, record that separately on
-the Cash page.
-
-## Backups
-
-Your portfolio lives in this file:
-
-```text
-backend/data/app.db
-```
-
-To make a backup, stop the app and copy that file somewhere safe:
-
-```bash
-docker compose down
-
-# macOS / Linux
-cp backend/data/app.db ~/portfolio-backup.db
-
-# Windows PowerShell
-Copy-Item .\backend\data\app.db .\portfolio-backup.db
-
-docker compose up -d
-```
-
-You can also create a JSON export if you have the development tools installed:
-
-```bash
-cd backend
-uv run python scripts/backup.py
-```
-
-## Updating
+### Updating
 
 ```bash
 git pull
 docker compose up --build -d
 ```
 
-Your existing data is preserved.
+### Optional configuration
 
-## A note on security
+Copy `.env.example` to `.env` only if you want to change session behaviour:
 
-This is a private, single-user app, but please take a few basic precautions:
+```env
+AUTH_SESSION_TTL_MINUTES=720
+AUTH_SESSION_IDLE_MINUTES=60
+AUTH_MAX_LOGIN_ATTEMPTS=5
+AUTH_LOGIN_WINDOW_SECONDS=300
+# AUTH_COOKIE_SECURE=true
+```
 
-- Use a strong password in `.env`.
-- Never commit `.env` or share it publicly.
-- If you access the app from outside `localhost`, put it behind HTTPS
-  (for example with Caddy or nginx). Do not expose port `8000` directly to the
-  internet.
-- Back up `backend/data/app.db` regularly.
+There are no `AUTH_USERNAME`, `AUTH_PASSWORD`, or `OWNERS` variables anymore.
 
-The app already includes secure session cookies, CSRF protection, login
-throttling, and security headers.
+## Everyday workflow
 
-## For developers
+1. **Add cash** on the Cash page.
+2. **Add assets** from Assets, Fixed Deposits, or Retirement.
+3. **Record buys and sells** from the asset detail page.
+4. **Sync** prices, NAVs, and gold rates from the header, or let the daily 09:00 job do it.
+5. **Review** the dashboard, allocation, returns, and transaction history.
+6. **Manage owners** from the Settings gear in the header.
 
-The app is built with FastAPI, SQLite, React, TypeScript, and Docker.
+Full walkthrough: **[Using WealthLedger](docs/USAGE.md)**.
 
-Run the backend and frontend separately for development:
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| **[Documentation index](docs/README.md)** | Reading paths and document map |
+| **[Using WealthLedger](docs/USAGE.md)** | Every screen, asset type, cash rule, and return metric |
+| **[Self-hosting](docs/SELF-HOSTING.md)** | Docker, configuration, backups, restore, HTTPS, upgrades |
+| **[Architecture](docs/ARCHITECTURE.md)** | Components, data model, ledger, XIRR, market data, auth |
+| **[Development](docs/DEVELOPMENT.md)** | Local setup, tests, build, project layout, conventions |
+| **[FAQ](docs/FAQ.md)** | Common questions and safe recovery steps |
+| **[Changelog](CHANGELOG.md)** | Release history and v1.0.0 notes |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["React SPA\nVite + TypeScript"] --> API["FastAPI\n/api/v1"]
+    API --> DB[("SQLite\nbackend/data/app.db")]
+    API --> Market["Yahoo Finance\nMFAPI.in\nJoyalukkas gold rates"]
+    Scheduler["APScheduler\n09:00 daily"] --> Market
+    Scheduler --> DB
+    API --> Static["SPA static files\nserved by FastAPI"]
+```
+
+- **One container** builds the React app and serves it from FastAPI on port `8000`.
+- **SQLite** is the source of truth. Portfolio snapshots and XIRR history are derived from entries.
+- **The market-data layer** fetches stock prices, mutual-fund NAVs, and gold board rates; cached values keep the app usable when a provider is unavailable.
+- **The scheduler** refreshes market data once a day and records an XIRR point.
+- **Sessions** are held in process memory; this is a single-user, single-container app.
+
+Deeper design notes: **[Architecture](docs/ARCHITECTURE.md)**.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./data/app.db` | SQLite connection; Compose sets `sqlite:////app/data/app.db` |
+| `ENVIRONMENT` | `development` | `production` disables API docs and enables secure defaults |
+| `AUTH_SESSION_TTL_MINUTES` | `720` | Absolute session lifetime |
+| `AUTH_SESSION_IDLE_MINUTES` | `60` | Idle timeout |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts allowed per IP |
+| `AUTH_LOGIN_WINDOW_SECONDS` | `300` | Rate-limit window |
+| `AUTH_COOKIE_SECURE` | `true` in production | Set `false` only for plain HTTP on a trusted network |
+
+## Data, backup, and restore
+
+Your portfolio lives in one file:
+
+```text
+backend/data/app.db
+```
+
+To make a consistent backup, stop the app and copy the file:
 
 ```bash
-# Terminal 1 — backend
+docker compose down
+
+# macOS / Linux
+cp backend/data/app.db ~/wealthledger-backup.db
+
+# Windows PowerShell
+Copy-Item .\backend\data\app.db .\wealthledger-backup.db
+
+docker compose up -d
+```
+
+You can also use SQLite's online backup API or `VACUUM INTO` while the app is running. Timestamped backups are the safest habit:
+
+```text
+backend/data/backups/app-YYYYMMDD-HHMMSS.db
+```
+
+There is also a JSON portfolio export for development:
+
+```bash
+cd backend
+uv run python scripts/backup.py     # writes portfolio_backup.json
+uv run python scripts/restore.py    # REPLACES portfolio data — back up first
+```
+
+`restore.py` replaces portfolio data. It does **not** replace the login account, and it rebuilds owner labels from the restored assets. Always stop the app and back up `app.db` before running it.
+
+Full backup and restore guide: **[Self-hosting](docs/SELF-HOSTING.md#backups)**.
+
+## Security and privacy
+
+- **One DB-backed login**, created on first launch. Passwords are stored as salted `scrypt` hashes.
+- **HttpOnly session cookies**, CSRF protection on mutations, login throttling, and security headers.
+- **No telemetry.** Market-data requests send only stock symbols, scheme codes, or nothing at all for gold; portfolio amounts and entry history never leave your server.
+- **First-run setup is open until the first account exists.** Complete setup before exposing the app.
+- If you access the app from outside `localhost`, put it behind HTTPS (Caddy, nginx, or a reverse proxy). Do not expose port `8000` directly to the internet.
+- Back up `backend/data/app.db` regularly and keep `.env` private.
+
+Security details and hardening checklist: **[Self-hosting](docs/SELF-HOSTING.md#security)**.
+
+## Development
+
+The Docker build runs linting, formatting, tests, and the production frontend build, so a failed check stops the image.
+
+```bash
+# Backend
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
 
-# Terminal 2 — frontend
+# Frontend
 cd frontend
 npm install
 npm run dev
-```
-
-Open **http://localhost:5173** for the development UI.
-
-Run the tests with:
-
-```bash
-cd backend
-uv run pytest
-```
-
-```bash
-cd frontend
 npm test
+npm run build
 ```
 
-The Docker build runs linting, formatting, tests, and the frontend production
-build before creating an image, so a failed check stops the build.
+Open **http://localhost:5173** for the Vite dev UI. Vite proxies `/api` to `http://localhost:8000`.
 
-## Support the project
+### Project structure
 
-This project is free to use. If it has been useful to you and you would like to
-say thanks, you can support WealthLedger's development with UPI:
+```text
+backend/
+  app/
+    api/            FastAPI routers
+    core/           config, asset/entry types, security, gold rules
+    services/       cash ledger, valuation, XIRR, CAGR, FD, retirement, market data
+    models.py       SQLModel tables
+    schemas.py      API schemas
+  tests/            pytest suite with isolated databases
+  data/app.db       live SQLite database
+frontend/
+  src/
+    api/            fetch client and React Query hooks
+    components/     UI primitives, charts, forms
+    pages/          Dashboard, Assets, Cash, FD, Retirement, Transactions, Settings
+  public/           favicon and static assets
+docs/               user, self-hosting, architecture and development guides
+docs/images/        README screenshots
+Dockerfile          one-container production build
+docker-compose.yml  local self-hosting
+```
 
-**UPI ID:** `vimaleshbe-4@okicici`
-
-Contributions are completely optional. Sharing the project, reporting bugs, and
-suggesting improvements are just as appreciated.
+More detail: **[Development](docs/DEVELOPMENT.md)**.
 
 ## Contributing
 
-Issues and pull requests are welcome. If you find a security issue, please
-report it privately through GitHub's security advisory feature instead of
-opening a public issue.
+Issues and pull requests are welcome. Code, tests, docs, and design
+contributions are accepted under the [Contributor License Agreement](CLA.md), so
+the project can stay dual-licensed. You keep ownership of your work.
+
+If you find a security issue, please report it privately through GitHub's
+security advisory feature instead of opening a public issue.
+
+Good first contributions:
+
+- Add tests for a calculation or edge case.
+- Improve mobile polish or accessibility.
+- Add an import format for broker/NSDL/CDSL statements.
+- Improve documentation or screenshots.
+
+Read **[Contributing](CONTRIBUTING.md)** for setup, checks, and the PR checklist.
+
+## License
+
+WealthLedger is **source-available and dual-licensed**:
+
+- **[PolyForm Noncommercial License 1.0.0](LICENSE)** — free for personal,
+  hobby, study, research, experimentation, and noncommercial organizations
+  (charity, education, public research, public safety/health, environmental, and
+  government use).
+- **[Commercial license](COMMERCIAL-LICENSING.md)** — required for for-profit
+  companies, internal business use, client work, SaaS, resale, embedding in a
+  commercial product, or any commercial activity.
+
+This is **not an OSI-approved open-source license**. The source is public so
+people can learn from it, self-host it personally, and contribute. Commercial
+use is a paid license.
+
+Contributions are accepted under the [CLA](CLA.md), which lets the maintainer
+distribute contributed code under both the noncommercial and commercial
+licenses.
+
+## Support the project
+
+WealthLedger is free for personal and noncommercial use. If it has been useful
+to you and you would like to support further app development, testing, and
+maintenance, UPI contributions are welcome:
+
+**UPI ID:** `vimaleshbe-4@okicici`
+
+Financial support is optional and does not grant a commercial license. Code
+contributions, bug reports, documentation improvements, and sharing the project
+are equally appreciated.
 
 ## Disclaimer
 
-WealthLedger is a personal portfolio tracking tool, not financial advice. Always
-verify your own numbers before making investment decisions.
+WealthLedger is a personal portfolio tracking tool, not financial advice. Always verify your own numbers before making investment decisions.
+
+---
+
+<p align="center">
+  <sub>Built for people who would rather own their data than rent a dashboard.</sub>
+</p>

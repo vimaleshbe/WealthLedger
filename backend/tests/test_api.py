@@ -1,10 +1,6 @@
-import os
-
 from app.core.config import settings
 from app.services.auth import login_rate_limiter
-
-TEST_USERNAME = os.environ["AUTH_USERNAME"]
-TEST_PASSWORD = os.environ["AUTH_PASSWORD"]
+from tests.helpers import TEST_PASSWORD, TEST_USERNAME
 
 
 def test_health(client):

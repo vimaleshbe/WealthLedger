@@ -11,7 +11,9 @@ export const ASSET_TYPES: { value: AssetType; label: string; category: Category 
   { value: "pf", label: "PF", category: "debt" },
   { value: "cash", label: "Cash", category: "cash" },
   { value: "bank_balance", label: "Bank Balance", category: "cash" },
-  { value: "physical_gold", label: "Physical Gold", category: "gold" },
+  { value: "physical_gold", label: "Physical Gold (Coin/Bar)", category: "gold" },
+  { value: "gold_jewellery", label: "Gold Jewellery", category: "gold" },
+  { value: "diamond_jewellery", label: "Diamond Jewellery", category: "gold" },
   { value: "real_estate", label: "Real Estate", category: "real_estate" },
 ];
 
@@ -27,11 +29,26 @@ export function isFdAssetType(assetType: AssetType | string): boolean {
   return assetType === "fixed_deposit";
 }
 
+export const GOLD_ASSET_TYPES: readonly AssetType[] = [
+  "physical_gold",
+  "gold_jewellery",
+  "diamond_jewellery",
+];
+
+export function isGoldAssetType(assetType: AssetType | string): boolean {
+  return GOLD_ASSET_TYPES.includes(assetType as AssetType);
+}
+
 /** The Assets tab is limited to market holdings and property. */
 const ASSET_PICKER_TYPES: AssetType[] = [
   "stock",
   "mutual_fund",
+  "liquid_fund",
+  "arbitrage_fund",
+  "bank_balance",
   "physical_gold",
+  "gold_jewellery",
+  "diamond_jewellery",
   "real_estate",
 ];
 

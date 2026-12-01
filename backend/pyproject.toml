@@ -1,6 +1,6 @@
 [project]
 name = "wealthledger"
-version = "0.1.0"
+version = "1.0.0"
 description = "WealthLedger - self-hosted Indian portfolio tracker"
 requires-python = ">=3.12"
 dependencies = [

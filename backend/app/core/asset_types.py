@@ -14,6 +14,8 @@ class AssetType(str, Enum):
     BANK_BALANCE = "bank_balance"
     PF = "pf"
     PHYSICAL_GOLD = "physical_gold"
+    GOLD_JEWELLERY = "gold_jewellery"
+    DIAMOND_JEWELLERY = "diamond_jewellery"
     REAL_ESTATE = "real_estate"
 
 
@@ -42,8 +44,23 @@ ASSET_TYPE_CATEGORIES: dict[AssetType, Category] = {
     AssetType.BANK_BALANCE: Category.CASH,
     AssetType.PF: Category.DEBT,
     AssetType.PHYSICAL_GOLD: Category.GOLD,
+    AssetType.GOLD_JEWELLERY: Category.GOLD,
+    AssetType.DIAMOND_JEWELLERY: Category.GOLD,
     AssetType.REAL_ESTATE: Category.REAL_ESTATE,
 }
+
+GOLD_ASSET_TYPES: frozenset[AssetType] = frozenset(
+    {
+        AssetType.PHYSICAL_GOLD,
+        AssetType.GOLD_JEWELLERY,
+        AssetType.DIAMOND_JEWELLERY,
+    }
+)
+
+
+def is_gold_asset_type(asset_type: AssetType) -> bool:
+    return asset_type in GOLD_ASSET_TYPES
+
 
 # Balance accounts that are tracked outside the market portfolio. They count
 # in net worth but are presented in the Retirement tab.

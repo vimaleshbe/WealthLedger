@@ -31,7 +31,13 @@ def retirement_accounts(
     for asset in assets:
         summary = get_retirement_summary(session, asset.id)
         total += summary.balance
-        accounts.append(RetirementAccountRead(name=asset.name, **asdict(summary)))
+        accounts.append(
+            RetirementAccountRead(
+                name=asset.name,
+                owner=asset.owner,
+                **asdict(summary),
+            )
+        )
 
     return RetirementListRead(
         total_balance=round(total, 2),

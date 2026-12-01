@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -19,9 +18,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     cors_origins: list[str] = ["http://localhost:5173"]
 
-    # Authentication is mandatory: the app refuses to start without these.
-    auth_username: str = ""
-    auth_password: SecretStr = SecretStr("")
+    # The login account and owners live in SQLite and are created from the UI
+    # on first launch. Only session behaviour is configured here.
     auth_session_ttl_minutes: int = 720
     auth_session_idle_minutes: int = 60
     # Defaults to True in production. Only disable when serving over plain HTTP.
