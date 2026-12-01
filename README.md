@@ -11,22 +11,14 @@ property, cash, PF, PPF, and NPS — all in one view.
 
 </div>
 
-<p align="center">
-  <img src="docs/images/hero.jpeg" alt="WealthLedger — your whole net worth, one private dashboard" width="100%" />
-</p>
-
 > Your money is personal. WealthLedger keeps it that way.
 
 ## Watch the demo
 
-[![Silent preview of WealthLedger](docs/images/demo-preview.gif)](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4)
+**▶ [Watch the 2:28 narrated walkthrough](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4)**
 
-The GIF is a **silent preview**. Click it for the full **2:28 narrated
-walkthrough** with sound, or
-[open the MP4 directly](https://raw.githubusercontent.com/vimaleshbe/WealthLedger/main/docs/demo/wealthledger-demo.mp4).
-GitHub does not autoplay repository MP4s inside a README, so the full video
-opens in your browser's video player (or downloads). Prefer stills? The
-screenshots below cover the same tour.
+A voiceover tour of the demo portfolio. GitHub opens the video in your browser's
+player (or downloads it).
 
 ## A calmer way to see your money
 
