@@ -3,6 +3,7 @@
 .gitignore
 .opencode
 *.md
+docs/
 .env
 .env.*
 !backend/data/.gitkeep

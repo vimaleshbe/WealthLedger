@@ -7,15 +7,23 @@
 A calm, private place to see your stocks, mutual funds, fixed deposits, gold,
 property, cash, PF, PPF, and NPS — all in one view.
 
-**[See it](#screenshots)** · **[Get started](#get-started)** · **[Everyday use](#everyday-use)** · **[License](#license)**
+**[Watch the demo](#watch-the-demo)** · **[See it](#screenshots)** · **[Get started](#get-started)** · **[Everyday use](#everyday-use)** · **[License](#license)**
 
 </div>
 
 <p align="center">
-  <img src="docs/images/dashboard.jpeg" alt="WealthLedger dashboard" width="100%" />
+  <img src="docs/images/hero.jpeg" alt="WealthLedger — your whole net worth, one private dashboard" width="100%" />
 </p>
 
 > Your money is personal. WealthLedger keeps it that way.
+
+## Watch the demo
+
+[![Watch the WealthLedger walkthrough](docs/images/video-poster.jpeg)](docs/demo/wealthledger-demo.mp4)
+
+A **2:28 voiceover walkthrough** of the demo portfolio — dashboard, assets,
+cash, FDs, retirement, gold, and owners. Prefer stills? The screenshots below
+cover the same tour.
 
 ## A calmer way to see your money
 
