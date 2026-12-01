@@ -1,201 +1,224 @@
-# WealthLedger Mobile
+# WealthLedger Mobile — Final Plan
 
-**Status: local-only architecture chosen. No app code yet.**
+**Status: architecture finalized. Implementation not started.**
 
-The Android app is a standalone, offline-first WealthLedger. There is no
-backend, no server URL, no login, and no API. Everything lives on the phone.
+Android-first, local-only WealthLedger. No server, no login, no API, no cloud.
+The phone is the source of truth.
 
-- **Stack:** React Native + Expo
-- **UI:** NativeWind, matching the indigo/emerald web theme
-- **Storage:** encrypted local database on the device
-- **Unlock:** Android biometrics / device credential
-- **First launch:** ask for the owner names
-- **Distribution:** signed APK via GitHub Releases
-- **Network:** none required; optional price refresh is a separate decision
+## Decision log
 
-## What changes compared with the web app
-
-| Web app | Mobile app |
+| Decision | Choice |
 | --- | --- |
-| FastAPI + SQLite on a server | No server; local storage only |
-| Login + session cookie + CSRF | No login; owner setup + biometric unlock |
-| Domain logic in Python services | Domain logic ported to TypeScript |
-| SQLite tables | Encrypted local JSON store |
-| Server-side market sync | Optional on-device refresh, or manual prices |
-| Browser localStorage/query cache | MMKV persistence + React Query cache |
+| Framework | React Native 0.88 + Expo SDK 58, New Architecture, Hermes |
+| Native usage | React Native with native modules/components; no WebView, no DOM |
+| Styling | NativeWind, indigo/emerald theme |
+| Local database | OP-SQLite + SQLCipher + Drizzle ORM |
+| DB key | Android Keystore via `expo-secure-store` |
+| Unlock | Required biometrics/device credential |
+| Lock timing | Cold start + 30-second background grace |
+| Offline | Full local app; optional on-device price refresh |
+| Import | Start fresh; local JSON export/import for backups |
+| Distribution | Signed APK via GitHub Releases |
+| App ID | `app.wealthledger.mobile` |
+| Min/target SDK | API 26 / API 36 |
 
-The phone is the source of truth. The app must work with airplane mode on.
+**Room note:** Room is Kotlin-only and cannot run in React Native. OP-SQLite +
+SQLCipher + Drizzle is the React Native equivalent: native encrypted SQLite,
+typed schema, migrations, and reactive queries. If you later want Room
+literally, we switch to native Kotlin + Jetpack Compose.
 
-## Local data model
+## 120Hz and performance
 
-The device stores one versioned JSON document (or a small set of collections)
-inside encrypted MMKV:
+120Hz is a first-class requirement, not an afterthought.
 
-```json
-{
-  "version": 1,
-  "owners": [{ "id": 1, "name": "Aarav", "isDefault": true }],
-  "assets": [],
-  "entries": [],
-  "settings": {
-    "biometricLock": true,
-    "currency": "INR"
-  },
-  "market": {}
-}
+1. **Request the highest display mode** in Android at startup via an Expo config
+   plugin:
+   - choose the supported `Display.Mode` with the highest refresh rate at the
+     same resolution;
+   - set `WindowManager.LayoutParams.preferredDisplayModeId`;
+   - let the OS throttle for battery/thermal reasons.
+2. **Keep motion on the UI thread:** Reanimated 4 for gestures, transitions,
+   and shared elements. No JS-driven animation loops.
+3. **Use native-feeling, high-performance primitives:**
+   - native stack navigation via `react-native-screens`;
+   - FlashList v2 for assets/transactions;
+   - Victory Native XL + Skia for charts;
+   - `expo-image` for images;
+   - native date pickers, pickers, sheets, and haptics.
+4. **Reduce work per frame:**
+   - stable UI models and `React.memo`;
+   - Zustand selectors or focused context;
+   - `useDeferredValue` for search;
+   - downsampled chart data;
+   - avoid layout animations (`graphicsLayer` equivalents in RN).
+5. **Measure on a real 120Hz device:** Android Studio Profiler, Perfetto,
+   `react-native-performance`, and frame-timing checks. An emulator cannot prove
+   120Hz smoothness.
+6. **Startup and release:** Hermes, R8, lazy route loading, minimal startup work,
+   release-mode profiling.
+
+If React Native cannot meet the 120Hz/UX bar after profiling, the fallback is a
+native Kotlin/Compose app. That is an explicit escape hatch, not the current
+plan.
+
+## Local data
+
+### Database
+
+- OP-SQLite with the SQLCipher compilation target.
+- Drizzle ORM for typed schema and migrations.
+- Encrypted database key generated once, stored in SecureStore.
+- If the key is lost, the database cannot be decrypted; export/backup is
+  mandatory.
+- Money stored as integer paise (`Long`/number), never floats.
+- Dates stored as ISO `LocalDate` strings.
+- JSON detail fields for FD terms, gold invoice, PF components, NPS NAV, etc.
+
+### Tables
+
+```text
+owner          id, name, is_default, sort_order
+asset          id, owner_id, name, type, category, symbol, details_json, notes
+entry          id, asset_id, date, value_paise, units, type,
+               affects_cash, cash_value_paise, details_json, notes
+market_price   asset_type, symbol, price, fetched_at, source
+settings       key, value
 ```
 
-### Storage details
+Derived data (cash, cost basis, valuation, XIRR, snapshots) is computed, not
+stored as source data.
 
-- `react-native-mmkv` with encryption enabled.
-- Encryption key generated once with `expo-crypto` and stored in
-  `expo-secure-store`.
-- If the key is missing, generate a new key. Existing data cannot be read
-  without the key, so a backup/export is essential.
-- Use `schemaVersion` and migrations.
-- Store derived values (cash, valuation, XIRR) as computed results, not as
-  source data. Recompute on read.
-- Keep one JSON document for atomic writes and easy backup. The data volume for
-  a personal portfolio is small.
+### Backup
 
-### Import and export
+- JSON export of owners, assets, entries, settings, and market cache.
+- Import/restore from the exported JSON.
+- Export is unencrypted by default; warn clearly. Encrypted export can come
+  later.
+- No server and no web import in v1.
 
-- **Import** the web app's `portfolio_backup.json` so existing users can move
-  their assets, entries, and owners to the phone.
-- **Export** the local database as JSON for backup and device migration.
-- Use `expo-document-picker` for import and `expo-sharing`/`expo-file-system`
-  for export.
-- Warn that exported JSON is unencrypted. Offer an encrypted export later.
+## Security and unlock
+
+- **No login.** First launch asks for owner names only.
+- **Biometrics are required to use the app.**
+  - `expo-local-authentication` with device-credential fallback.
+  - Prompt on cold start and after 30 seconds in the background.
+  - If no biometrics and no device credential are configured, block the app and
+    send the user to Android security settings.
+  - No skip button.
+- **Screen privacy:** `FLAG_SECURE` / `expo-screen-capture` to block screenshots
+  and hide content in the app switcher.
+- Hide sensitive content while backgrounded; show a neutral lock screen.
+- SQLCipher encryption key in SecureStore/Android Keystore.
+- No analytics, no telemetry, no server calls except optional price refresh.
+
+## UX
+
+- Material/Android-native patterns with the WealthLedger indigo/emerald theme.
+- Edge-to-edge layout, predictive back, native transitions.
+- Adaptive layouts for phones, tablets, and foldables.
+- Dark mode; dynamic color optional.
+- 48dp touch targets, TalkBack labels, dynamic type, high contrast.
+- Native date pickers, pickers, sheets, share sheet, and haptics.
+- Skeleton loading, empty states, error states, pull-to-refresh.
+- No blocking spinners for local reads; SQLite queries are fast.
+
+## Screens
+
+```text
+Onboarding
+  Welcome
+  Owner names
+  Biometric setup
+Unlock
+  Biometric/device credential gate
+Tabs
+  Dashboard
+  Assets
+    Asset detail
+    Buy/Sell
+  Cash
+  FD
+    FD detail
+  Retirement
+    PF / PPF / NPS account
+  Transactions
+  Settings
+```
+
+Dashboard: net worth, portfolio, cash, retirement, portfolio/equity/gold XIRR
+and CAGR, allocation, net-worth trend, XIRR trend.
+
+Settings: biometrics, export/import, clear data, price refresh preference,
+about, app version.
+
+## Market data
+
+- Manual prices are always available.
+- Optional on-device refresh:
+  - Yahoo Finance for stocks;
+  - MFAPI.in for mutual funds;
+  - Joyalukkas for gold rates.
+- Fetch directly from the phone; cache in `market_price`.
+- Manual refresh plus optional background refresh via `expo-background-task`
+  (WorkManager).
+- If a provider fails, keep the last cached value.
 
 ## Domain logic to port
 
-The mobile app needs the same calculations as the web app, written in
-TypeScript:
-
 - cash ledger and cash effects;
-- asset units and moving-average cost basis;
-- current value for stocks, funds, FD, gold, retirement, real estate, bank;
+- units and moving-average cost basis;
+- valuation for stocks, funds, FD, gold, retirement, real estate, bank;
 - XIRR (Newton–Raphson + bisection fallback);
 - CAGR vs absolute return;
 - FD interest and maturity;
 - PF/PPF/NPS balances;
 - gold invoice breakdown;
-- dashboard summary, allocation, net-worth trend, XIRR history;
+- dashboard summary, allocation, trends;
 - validation: no negative cash, no overselling, no over-withdrawal.
 
-Port these as pure functions under `src/domain/` with unit tests. Keep the web
-formulas as the reference.
+Pure TypeScript modules under `src/domain/`, unit-tested against the web
+formulas.
 
-## Market data
+## Build and release
 
-The app is offline-first. Prices can be handled in one of two ways:
-
-1. **Manual prices (fully offline):** the user updates the latest price/NAV for
-   each holding. No network at all.
-2. **Optional on-device refresh:** the app calls Yahoo Finance, MFAPI.in, and
-   the Joyalukkas endpoint directly from the phone, then caches the result in
-   MMKV. No server involved. Manual entry remains available as a fallback.
-
-The rest of the app works without either option; the portfolio just values at
-cost until a price is entered.
-
-## Biometric unlock
-
-- Use `expo-local-authentication`.
-- On first launch, after owner setup, offer “Enable fingerprint unlock”.
-- If biometrics are unavailable, fall back to the device passcode.
-- Lock on app launch and after a configurable background timeout.
-- Store only the lock preference; never store a password.
-- Settings can disable biometric unlock.
-
-## Screens
-
-### First launch
-
-- Welcome
-- Owner names (one or more)
-- Optional biometric unlock
-- “Start using WealthLedger”
-
-### Tabs
-
-- **Dashboard** — net worth, portfolio, cash, retirement, returns, allocation,
-  trends.
-- **Assets** — search, filters, asset cards.
-- **Cash** — add/withdraw, activity.
-- **FD** — list, detail, interest, withdrawal.
-- **Retirement** — PF/PPF/NPS per owner.
-- **Activity** — all transactions.
-- **Settings** — owners, biometrics, import/export, clear data, about.
-
-Asset detail is a stack screen from Assets. Add/edit forms can be stack screens
-too.
-
-## Directory layout
-
-```text
-mobile/
-  app/
-    _layout.tsx
-    index.tsx
-    onboarding.tsx
-    unlock.tsx
-    (tabs)/
-      _layout.tsx
-      index.tsx
-      assets.tsx
-      cash.tsx
-      fd.tsx
-      retirement.tsx
-      transactions.tsx
-      settings.tsx
-    asset/[id].tsx
-  src/
-    domain/          pure portfolio calculations
-    storage/         encrypted MMKV + schema migrations
-    state/           Zustand store / repositories
-    components/      NativeWind UI
-    theme/           colors, spacing, typography
-    types/           local data model
-    import/          web JSON import
-  assets/            icon, splash, adaptive icon
-  app.json
-  package.json
-  tsconfig.json
-```
+- Expo prebuild + Gradle, or EAS Build.
+- Native dev build required (OP-SQLite, SQLCipher, config plugin).
+- Signed APK uploaded to GitHub Releases.
+- Keystore and `local.properties` never committed.
+- Version aligned with the web release: `1.0.0`.
+- Release notes include install steps and Android requirements.
 
 ## Milestones
 
-1. **Scaffold:** Expo Router, NativeWind, theme, tabs, MMKV + SecureStore.
-2. **Onboarding:** owner names, biometric opt-in, local DB creation.
-3. **Domain core:** types, cash ledger, units/cost basis, valuation.
-4. **Dashboard + assets** read-only, fully local.
+1. **Scaffold:** Expo Router, NativeWind, theme, tabs, OP-SQLite + Drizzle.
+2. **Onboarding + lock:** owner names, biometric enrollment, 30s lock.
+3. **Domain core:** types, cash ledger, units/cost basis, valuation, tests.
+4. **Dashboard + assets** read-only.
 5. **Cash + FD + retirement + transactions** read-only.
 6. **Write flows:** buy/sell, cash, FD, retirement, owners.
-7. **Import/export** web backup.
-8. **Optional price refresh** or manual price editing.
-9. **Polish + signed APK + GitHub Release.**
+7. **Price refresh + export/import.**
+8. **120Hz profiling, accessibility, icons/splash, signed APK, release.**
 
 ## Risks and guardrails
 
-- **Logic duplication:** the web backend remains the reference; port functions
-  with tests before wiring screens.
-- **Data loss:** encrypted MMKV has no server copy. Export/import and a clear
-  backup path are mandatory before v1.
-- **Key loss:** if the SecureStore key is lost, the local database cannot be
-  decrypted. The app must explain this and offer export.
-- **Import compatibility:** the web backup uses integer IDs and JSON `details`.
-  Build a migration map and test with a real backup.
-- **Market data:** external providers can change or rate-limit. Keep manual
-  prices and cached values.
-- **No auth:** anyone with the unlocked phone can see the data. Biometrics and
-  device encryption are the protection.
+- **React Native performance ceiling:** profile early on a 120Hz device; switch
+  to Kotlin/Compose if the bar is not met.
+- **SQLCipher/OP-SQLite native build:** verify the SQLCipher target and
+  migrations before building UI.
+- **Key loss:** encrypted data is unrecoverable without the key; export/backup
+  must be prominent.
+- **Logic duplication:** port and test domain functions before wiring screens.
+- **OS throttling:** 120Hz can be reduced by battery/thermal settings; respect
+  the system and do not fake smoothness.
+- **No account recovery:** no server means no remote backup; local export is the
+  recovery path.
 
-## Decisions
+## Out of scope for v1
 
-1. **Market prices:** fully manual/offline, or optional on-device refresh with
-   manual fallback?
-2. **Existing data:** import the web JSON backup, or start fresh?
-3. **Minimum Android version:** default Android 8.0 (API 26).
-4. **Application ID:** default `app.wealthledger.mobile`.
-5. **App name:** default `WealthLedger`.
+- Server sync.
+- Login/accounts.
+- Cloud backup.
+- Web import.
+- Multi-device sync.
+- Push notifications.
+- iOS-specific UX (the React Native code may still run on iOS later).
