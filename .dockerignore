@@ -4,6 +4,7 @@
 .opencode
 *.md
 docs/
+mobile/
 .env
 .env.*
 !backend/data/.gitkeep
