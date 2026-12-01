@@ -1,152 +1,135 @@
 # WealthLedger Mobile
 
-**Status: architecture chosen, implementation not started.**
+**Status: local-only architecture chosen. No app code yet.**
 
-- **Stack:** React Native + Expo (Android first)
+The Android app is a standalone, offline-first WealthLedger. There is no
+backend, no server URL, no login, and no API. Everything lives on the phone.
+
+- **Stack:** React Native + Expo
+- **UI:** NativeWind, matching the indigo/emerald web theme
+- **Storage:** encrypted local database on the device
+- **Unlock:** Android biometrics / device credential
+- **First launch:** ask for the owner names
 - **Distribution:** signed APK via GitHub Releases
-- **Offline:** read-only cache from day one
-- **Auth:** self-hosted server, no cloud account
-- **Data:** never ships portfolio data; the app connects to the user's server
+- **Network:** none required; optional price refresh is a separate decision
 
-## Why React Native + Expo
+## What changes compared with the web app
 
-- One codebase for Android and iOS.
-- Native navigation, gestures, secure storage, and offline cache.
-- Expo Router gives file-based routing similar to the web app.
-- EAS Build or local Gradle can produce a signed APK.
-- The existing FastAPI API stays the source of truth.
-
-A Capacitor WebView shell would be faster, but it would not deliver the native
-feel, offline cache, or biometric options we want.
-
-## Architecture
-
-```text
-Expo Router
-  ├── setup (server URL)
-  ├── login
-  ├── tabs
-  │   ├── dashboard
-  │   ├── assets
-  │   ├── cash
-  │   ├── fd
-  │   ├── retirement
-  │   ├── transactions
-  │   └── settings
-  └── asset/[id]
-```
-
-### Libraries
-
-| Concern | Choice |
+| Web app | Mobile app |
 | --- | --- |
-| Navigation | `expo-router` |
-| Data fetching | `@tanstack/react-query` |
-| Offline cache | `@tanstack/query-async-storage-persister` + `@react-native-async-storage/async-storage` |
-| Session storage | `expo-secure-store` |
-| Cookie handling | `@react-native-cookies/cookies` (native dev build) |
-| Connectivity | `@react-native-community/netinfo` |
-| Charts | `react-native-gifted-charts` |
-| Icons | `@expo/vector-icons` |
-| UI | `nativewind` or `react-native-paper` (decision below) |
-| Build | `expo prebuild` + Gradle, or EAS Build |
+| FastAPI + SQLite on a server | No server; local storage only |
+| Login + session cookie + CSRF | No login; owner setup + biometric unlock |
+| Domain logic in Python services | Domain logic ported to TypeScript |
+| SQLite tables | Encrypted local JSON store |
+| Server-side market sync | Optional on-device refresh, or manual prices |
+| Browser localStorage/query cache | MMKV persistence + React Query cache |
 
-### Server URL
+The phone is the source of truth. The app must work with airplane mode on.
 
-The app is self-hosted, so the server URL cannot be hardcoded.
+## Local data model
 
-1. On first launch, ask for the server URL.
-2. Validate `GET /health` and `GET /api/v1/auth/status`.
-3. Save the URL in `expo-secure-store`.
-4. Require HTTPS by default. Allow HTTP on a LAN only with an explicit warning
-   and an Android network-security exception.
-5. Allow changing the server URL later from Settings.
+The device stores one versioned JSON document (or a small set of collections)
+inside encrypted MMKV:
 
-### Authentication
-
-The API uses a session cookie plus a CSRF token.
-
-1. `POST /api/v1/auth/login` with username/password.
-2. Store the `csrf_token` in `expo-secure-store`.
-3. Persist the session cookie with the native cookie store.
-4. Send the cookie on every API request.
-5. Send `X-CSRF-Token` on `POST`, `PUT`, `PATCH`, and `DELETE`.
-6. On 401, clear the session and go to Login.
-7. On logout, call `/auth/logout`, clear the cookie, SecureStore, and cache.
-
-If the native cookie jar proves unreliable, add a mobile bearer-token endpoint:
-
-```text
-POST /api/v1/auth/mobile/login  -> { token, csrf_token, expires_at }
-POST /api/v1/auth/mobile/logout
+```json
+{
+  "version": 1,
+  "owners": [{ "id": 1, "name": "Aarav", "isDefault": true }],
+  "assets": [],
+  "entries": [],
+  "settings": {
+    "biometricLock": true,
+    "currency": "INR"
+  },
+  "market": {}
+}
 ```
 
-A bearer token avoids cookies entirely and is easier to store in SecureStore.
-It is a backend change and needs its own table, hashing, expiry, and tests.
+### Storage details
 
-### Read-only offline cache
+- `react-native-mmkv` with encryption enabled.
+- Encryption key generated once with `expo-crypto` and stored in
+  `expo-secure-store`.
+- If the key is missing, generate a new key. Existing data cannot be read
+  without the key, so a backup/export is essential.
+- Use `schemaVersion` and migrations.
+- Store derived values (cash, valuation, XIRR) as computed results, not as
+  source data. Recompute on read.
+- Keep one JSON document for atomic writes and easy backup. The data volume for
+  a personal portfolio is small.
 
-- Persist TanStack Query results to AsyncStorage, keyed by server URL and user.
-- On launch, render the last cached dashboard/assets immediately.
-- Show a clear “Offline — showing last saved data” banner.
-- Refetch when the app returns to the foreground or the network returns.
-- Disable mutations while offline; never queue writes in v1.
-- Clear the cache on logout or server change.
-- Add a “Clear cached data” action in Settings.
+### Import and export
 
-**Security note:** portfolio data is sensitive. The v1 cache is app-private but
-not encrypted. If we want stronger protection, use encrypted MMKV with the key
-in SecureStore. This is a decision below.
+- **Import** the web app's `portfolio_backup.json` so existing users can move
+  their assets, entries, and owners to the phone.
+- **Export** the local database as JSON for backup and device migration.
+- Use `expo-document-picker` for import and `expo-sharing`/`expo-file-system`
+  for export.
+- Warn that exported JSON is unencrypted. Offer an encrypted export later.
 
-### Mutations
+## Domain logic to port
 
-The first version can be read-only. Then add:
+The mobile app needs the same calculations as the web app, written in
+TypeScript:
 
-- buy/sell entries;
-- cash deposit/withdraw;
-- FD interest/withdraw;
-- PPF/NPS entries;
-- owner add/rename/delete.
+- cash ledger and cash effects;
+- asset units and moving-average cost basis;
+- current value for stocks, funds, FD, gold, retirement, real estate, bank;
+- XIRR (Newton–Raphson + bisection fallback);
+- CAGR vs absolute return;
+- FD interest and maturity;
+- PF/PPF/NPS balances;
+- gold invoice breakdown;
+- dashboard summary, allocation, net-worth trend, XIRR history;
+- validation: no negative cash, no overselling, no over-withdrawal.
 
-All mutations require a connection. On success, invalidate the relevant queries
-and update the cache.
+Port these as pure functions under `src/domain/` with unit tests. Keep the web
+formulas as the reference.
+
+## Market data
+
+The app is offline-first. Prices can be handled in one of two ways:
+
+1. **Manual prices (fully offline):** the user updates the latest price/NAV for
+   each holding. No network at all.
+2. **Optional on-device refresh:** the app calls Yahoo Finance, MFAPI.in, and
+   the Joyalukkas endpoint directly from the phone, then caches the result in
+   MMKV. No server involved. Manual entry remains available as a fallback.
+
+The rest of the app works without either option; the portfolio just values at
+cost until a price is entered.
+
+## Biometric unlock
+
+- Use `expo-local-authentication`.
+- On first launch, after owner setup, offer “Enable fingerprint unlock”.
+- If biometrics are unavailable, fall back to the device passcode.
+- Lock on app launch and after a configurable background timeout.
+- Store only the lock preference; never store a password.
+- Settings can disable biometric unlock.
 
 ## Screens
 
-### Setup
+### First launch
 
-- Server URL input
-- “Test connection” button
-- HTTPS/LAN warnings
-- Save and continue
+- Welcome
+- Owner names (one or more)
+- Optional biometric unlock
+- “Start using WealthLedger”
 
-### Login
+### Tabs
 
-- Username/password
-- First-run setup screen when `setup_required` is true
-- Session-expired message
+- **Dashboard** — net worth, portfolio, cash, retirement, returns, allocation,
+  trends.
+- **Assets** — search, filters, asset cards.
+- **Cash** — add/withdraw, activity.
+- **FD** — list, detail, interest, withdrawal.
+- **Retirement** — PF/PPF/NPS per owner.
+- **Activity** — all transactions.
+- **Settings** — owners, biometrics, import/export, clear data, about.
 
-### Dashboard
-
-- Net worth, total portfolio, cash, retirement
-- Portfolio/equity/gold XIRR and CAGR
-- Allocation chart
-- Net-worth trend
-- XIRR trend
-- Pull to refresh
-- Offline banner
-
-### Assets
-
-- Search and filters
-- Asset cards with invested/current value
-- Asset detail with history
-- Buy/sell actions in a later milestone
-
-### Cash, FD, Retirement, Transactions, Settings
-
-Mirror the web app's information architecture. Settings includes server URL,
-owners, cache controls, and sign out.
+Asset detail is a stack screen from Assets. Add/edit forms can be stack screens
+too.
 
 ## Directory layout
 
@@ -155,8 +138,8 @@ mobile/
   app/
     _layout.tsx
     index.tsx
-    setup.tsx
-    login.tsx
+    onboarding.tsx
+    unlock.tsx
     (tabs)/
       _layout.tsx
       index.tsx
@@ -168,22 +151,14 @@ mobile/
       settings.tsx
     asset/[id].tsx
   src/
-    api/
-      client.ts
-      auth.ts
-      dashboard.ts
-      assets.ts
-      cash.ts
-      fd.ts
-      retirement.ts
-      transactions.ts
-      owners.ts
-    auth/session.ts
-    cache/queryClient.ts
-    components/
-    theme/
-    types/
-  assets/             icon, splash, adaptive icon
+    domain/          pure portfolio calculations
+    storage/         encrypted MMKV + schema migrations
+    state/           Zustand store / repositories
+    components/      NativeWind UI
+    theme/           colors, spacing, typography
+    types/           local data model
+    import/          web JSON import
+  assets/            icon, splash, adaptive icon
   app.json
   package.json
   tsconfig.json
@@ -191,28 +166,36 @@ mobile/
 
 ## Milestones
 
-1. **Scaffold:** Expo Router, theme, tabs, API base, lint/typecheck.
-2. **Connection:** server URL setup, health check, login, secure session.
-3. **Read:** dashboard + assets with cache and offline banner.
-4. **Read:** asset detail, cash, FD, retirement, transactions, settings.
-5. **Write:** buy/sell, cash, FD, retirement, owners.
-6. **Polish:** icons, splash, empty/error states, Android back behavior.
-7. **Release:** signed APK, GitHub Release, install instructions.
+1. **Scaffold:** Expo Router, NativeWind, theme, tabs, MMKV + SecureStore.
+2. **Onboarding:** owner names, biometric opt-in, local DB creation.
+3. **Domain core:** types, cash ledger, units/cost basis, valuation.
+4. **Dashboard + assets** read-only, fully local.
+5. **Cash + FD + retirement + transactions** read-only.
+6. **Write flows:** buy/sell, cash, FD, retirement, owners.
+7. **Import/export** web backup.
+8. **Optional price refresh** or manual price editing.
+9. **Polish + signed APK + GitHub Release.**
 
-## Distribution
+## Risks and guardrails
 
-- Application ID: `app.wealthledger.mobile` (confirm before first release).
-- Min SDK: Android 8.0 (API 26). Target the current Play requirement.
-- Build a signed APK/AAB locally or with EAS Build.
-- Upload the APK to a GitHub Release.
-- Never commit the keystore or `local.properties`.
-- Do not ship a database, credentials, or real portfolio data with the app.
+- **Logic duplication:** the web backend remains the reference; port functions
+  with tests before wiring screens.
+- **Data loss:** encrypted MMKV has no server copy. Export/import and a clear
+  backup path are mandatory before v1.
+- **Key loss:** if the SecureStore key is lost, the local database cannot be
+  decrypted. The app must explain this and offer export.
+- **Import compatibility:** the web backup uses integer IDs and JSON `details`.
+  Build a migration map and test with a real backup.
+- **Market data:** external providers can change or rate-limit. Keep manual
+  prices and cached values.
+- **No auth:** anyone with the unlocked phone can see the data. Biometrics and
+  device encryption are the protection.
 
-## Decisions still open
+## Decisions
 
-1. **Auth:** native cookie jar + CSRF, or add a mobile bearer-token endpoint.
-2. **Cache security:** app-private AsyncStorage, or encrypted MMKV.
-3. **UI kit:** NativeWind (match the web theme) or React Native Paper
-   (Material components, faster to build).
-4. **Minimum Android version.**
-5. **Application ID and app name.**
+1. **Market prices:** fully manual/offline, or optional on-device refresh with
+   manual fallback?
+2. **Existing data:** import the web JSON backup, or start fresh?
+3. **Minimum Android version:** default Android 8.0 (API 26).
+4. **Application ID:** default `app.wealthledger.mobile`.
+5. **App name:** default `WealthLedger`.
