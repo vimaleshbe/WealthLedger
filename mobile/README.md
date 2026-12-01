@@ -213,6 +213,156 @@ formulas.
 - **No account recovery:** no server means no remote backup; local export is the
   recovery path.
 
+## Financial correctness
+
+This is a money app; precision and invariants come before UI polish.
+
+- Store money as **integer paise**, never floating-point rupees.
+- Store units as **integer micro-units** (units × 1,000,000); gold grams × 10,000.
+- Use `decimal.js` for XIRR, percentages, and intermediate division.
+- Define rounding once:
+  - display: Indian rupee formatting, round half-up at the display boundary;
+  - GST, discount, making charge, and total paid: round at the same boundary as
+    the web app;
+  - FD and PPF: annual compounding, leap-day maturity handled explicitly.
+- Treat business dates as local IST dates, not UTC timestamps. Market fetch
+  times remain UTC.
+- Invariants enforced in the domain layer:
+  - cash never negative;
+  - no sale above units held on that date;
+  - no FD/PPF/NPS withdrawal above the balance;
+  - entry value and units positive;
+  - cost basis never negative.
+- Recompute derived values from source entries; never edit cash, XIRR, or
+  valuation directly.
+- Property-based tests for money/units rounding and XIRR convergence.
+
+## Data integrity
+
+- SQLCipher with WAL, `foreign_keys=ON`, and a busy timeout.
+- Every multi-table mutation runs in a transaction.
+- IDs are UUIDs (text), not auto-increment integers, so exported data can be
+  merged safely.
+- Schema migrations are versioned and run inside a transaction.
+- Before a migration, create a local backup of the encrypted database.
+- On migration failure, keep the old database and show a recovery screen.
+- Run `PRAGMA quick_check` on startup; offer diagnostics if it fails.
+- Export includes a schema version. Import validates it before writing.
+- Daily portfolio/XIRR snapshots are stored so trend charts work offline.
+- Derived data is recomputed after every write and on a daily rollover.
+- No silent data repair: surface integrity errors instead of guessing.
+
+### Key loss and recovery
+
+- The SQLCipher key lives in SecureStore/Android Keystore.
+- If the key is lost or invalidated, the database cannot be decrypted.
+- The app must explain this during onboarding and prompt for regular encrypted
+  exports.
+- Export/import is the only recovery path; there is no server and no cloud
+  backup.
+
+## Security and privacy
+
+- **Always required unlock:** biometrics with device-credential fallback.
+- Lock on cold start and after 30 seconds in the background.
+- If no biometrics and no device credential are enrolled, block the app and
+  send the user to Android security settings. No skip.
+- `FLAG_SECURE` / `expo-screen-capture`: block screenshots and hide the app
+  switcher snapshot.
+- Hide sensitive content while backgrounded; show a neutral lock screen.
+- Store the SQLCipher key in SecureStore; never log it.
+- Disable Android auto-backup for the encrypted DB and key (`allowBackup=false`
+  or backup rules).
+- Network:
+  - HTTPS only; no cleartext traffic;
+  - only the optional market-data endpoints are contacted;
+  - provider errors never leak portfolio data.
+- No analytics, no telemetry, no third-party SDKs that collect data.
+- Local diagnostics are opt-in and must be exportable without PII.
+- Dependency audit and lockfile review before each release.
+- Mobile code is distributed under the repository's PolyForm Noncommercial
+  license; commercial distribution requires the same commercial license as the
+  web app.
+
+## Performance budget
+
+120Hz is an acceptance criterion, not a best-effort goal.
+
+| Metric | Target |
+| --- | --- |
+| Frame budget at 120Hz | 8.33 ms |
+| Janky frames during normal scroll | < 1% |
+| Cold start | < 2 s on a mid-range Android phone |
+| Warm start | < 500 ms |
+| Tab switch | < 100 ms |
+| Chart interaction | 120Hz, no JS-thread stalls |
+| Release APK | Measure and keep under a stated budget after first build |
+
+- Test on real 120Hz devices: Pixel 8/9 and a Galaxy S23/S24 class device.
+- Also test a 60Hz low/mid-range device for graceful behavior.
+- Use Android Studio Profiler, Perfetto, and `react-native-performance`.
+- If the 120Hz bar is not met after profiling, switch the UI to native
+  Kotlin/Compose. Do not ship a janky React Native UI and call it 120Hz.
+
+## Testing matrix
+
+- **Domain:** unit tests for cash, cost basis, valuation, FD, retirement, gold,
+  XIRR, CAGR; property-based tests for rounding and convergence.
+- **Database:** migrations from every schema version, foreign keys, transaction
+  rollback, encrypted open/close, key-loss handling.
+- **UI:** React Native Testing Library for forms, validation, empty states, lock
+  screen.
+- **E2E:** Maestro flows for onboarding, add cash, add asset, buy/sell, export,
+  lock/unlock.
+- **Performance:** startup, scroll, chart interaction on 60Hz and 120Hz.
+- **Accessibility:** TalkBack, dynamic type, contrast, 48dp targets.
+- **Devices:** Android 8, 10, 12, 14, and the current release; 16KB page-size
+  device/emulator.
+- **Data safety:** tests use throwaway databases; never point tests at exported
+  user data.
+
+## CI/CD and release
+
+- GitHub Actions:
+  - `npm ci`;
+  - TypeScript typecheck and lint;
+  - unit/component tests;
+  - Expo prebuild;
+  - Gradle assembleRelease;
+  - signing from encrypted secrets;
+  - upload artifact and attach APK to a GitHub Release on tag.
+- Protect release tags and signing secrets.
+- Never commit the keystore, `local.properties`, or `.env`.
+- Version: `versionName` matches the web release; `versionCode` increments on
+  every release.
+- Target Android 36, min API 26, and verify 16KB page-size support for native
+  libraries.
+- Release notes include install steps, checksum, Android requirements, and known
+  issues.
+- No Play Store in v1; GitHub Releases is the distribution channel.
+
+## Accessibility and localization
+
+- English only in v1; INR only, formatted with `en-IN` lakh/crore grouping.
+- TalkBack labels for every interactive control.
+- Dynamic font scaling without clipped layouts.
+- 48dp minimum touch targets; visible focus states.
+- Reduced-motion setting respected.
+- Haptics optional and subtle.
+- Dark mode and high-contrast support.
+- Charts have text alternatives and readable summaries.
+- Dates use a consistent `dd MMM yyyy` format; no ambiguous numeric dates.
+
+## Observability
+
+- No analytics and no remote crash reporting by default.
+- Local structured logs with no amounts, owner names, or portfolio details.
+- An opt-in diagnostics export for bug reports.
+- React error boundaries around every tab and form.
+- A visible “something went wrong” state with retry, not a blank screen.
+- Database migration and integrity failures surface a recovery screen with
+  export/import instructions.
+
 ## Out of scope for v1
 
 - Server sync.
