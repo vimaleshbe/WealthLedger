@@ -17,17 +17,8 @@ frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo
 
-# Mobile
-mobile/node_modules/
-mobile/.expo/
-mobile/dist/
-mobile/android/.gradle/
-mobile/android/app/build/
-mobile/android/build/
-mobile/android/local.properties
-mobile/ios/Pods/
-mobile/*.jks
-mobile/*.keystore
+# Mobile app lives in a separate private repository
+mobile/
 
 # Environment
 .env
